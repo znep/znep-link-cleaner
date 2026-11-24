@@ -20,8 +20,8 @@ android {
     applicationId = "com.znep.linkcleaner"
     minSdk = 24
     targetSdk = 36
-    versionCode = 24
-    versionName = "24.0"
+    versionCode = 25
+    versionName = "25.0"
 
     val buildTime = SimpleDateFormat("yyyy-MM-dd HH:mm:ss 'UTC'", Locale.US).apply {
       timeZone = TimeZone.getTimeZone("UTC")
@@ -154,7 +154,8 @@ dependencies {
 }
 
 // Execution-phase task that ensures the public web portal (linkcleaner.znep.com)
-// Nginx auth-bypass and background watchdog daemon are started on every container cold-boot.
+// Nginx auth-bypass and background watchdog daemon are started on debug container cold-boots.
+// Scoped strictly to debug builds so release/AAB builds for Play publishing remain hermetic.
 abstract class EnsurePortalDaemonTask : DefaultTask() {
   @get:Input
   abstract val serverScriptPath: Property<String>
@@ -166,7 +167,9 @@ abstract class EnsurePortalDaemonTask : DefaultTask() {
       if (scriptFile.exists()) {
         ProcessBuilder("python3", scriptFile.absolutePath, "--ensure-daemon")
           .directory(scriptFile.parentFile)
-          .redirectErrorStream(true)
+          .redirectInput(ProcessBuilder.Redirect.from(File("/dev/null")))
+          .redirectOutput(ProcessBuilder.Redirect.DISCARD)
+          .redirectError(ProcessBuilder.Redirect.DISCARD)
           .start()
       }
     } catch (_: Throwable) {}
@@ -178,7 +181,7 @@ val ensurePortalDaemon = tasks.register<EnsurePortalDaemonTask>("ensurePortalDae
   outputs.upToDateWhen { false }
 }
 
-tasks.matching { it.name == "preBuild" }.configureEach {
+tasks.matching { it.name == "preDebugBuild" }.configureEach {
   dependsOn(ensurePortalDaemon)
 }
 

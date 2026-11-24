@@ -174,8 +174,7 @@ def auto_commit_new_release_if_needed():
         tag_name = f"v{ver}"
 
         existing_tag = run_git(["rev-list", "-n", "1", tag_name], check=False)
-        status_res = run_git(["status", "--porcelain"], check=False)
-        if existing_tag.returncode == 0 and not status_res.stdout.strip():
+        if existing_tag.returncode == 0:
             return
 
         notes_text = open(notes_path, "r", encoding="utf-8").read()
