@@ -34,6 +34,23 @@ object ReleaseHistory {
 
     val RELEASES = listOf(
         ReleaseNote(
+            version = "26.0",
+            buildNumber = 26,
+            releaseDate = "November 29, 2026",
+            title = "Zero-Token GitHub Actions Release & Pages Pipeline, Local Server Retirement & Versioned APK Downloads (v26.0 / Build 26)",
+            userPrompt = "Let's do the zero token GitHub actions plan for now. / Now bump the app version so I can ensure it works end to end.",
+            highlights = listOf(
+                "Incremented versionCode from 25 to 26 and versionName to \"26.0\" to validate the zero-token GitHub Actions release and GitHub Pages pipeline end to end",
+                "Replaced the local container HTTP server (server.py) and Gradle preBuild daemon hook with unified .github/workflows/release-and-pages.yml powered by GitHub's built-in GITHUB_TOKEN",
+                "Automated v<version> annotated tag creation, signed debug APK compilation, GitHub Releases asset publishing (ZnepLinkCleaner-v<version>.apk, ZnepLinkCleaner.apk, ZnepLinkCleaner.bundle, ZnepLinkCleaner-git.zip, and ZnepLinkCleaner-v<version>-source.zip), and live Commit Explorer regeneration on https://linkcleaner.znep.com",
+                "Commented out GITHUB_TOKEN in .env.example so the Android app declares zero active runtime secrets and APK sharing stays unrestricted, while linking the portal APK button directly to versioned ZnepLinkCleaner-v26.0.apk downloads"
+            ),
+            technicalDetails = listOf(
+                "Bumped versionCode to 26 and versionName to 26.0 in app/build.gradle.kts; synchronized ReleaseNotes.kt, ExampleRobolectricTest.kt, README.md, CHANGELOG.md, download_portal/index.html, and download_portal/repo.html",
+                "Added scripts/sync_github.py --extract-release-meta and --export-commits-only CI modes invoked by .github/workflows/release-and-pages.yml"
+            )
+        ),
+        ReleaseNote(
             version = "25.0",
             buildNumber = 25,
             releaseDate = "November 24, 2026",

@@ -1,4 +1,4 @@
-# ZnepLinkCleaner (`com.znep.linkcleaner`) — v25.0 (Build 25)
+# ZnepLinkCleaner (`com.znep.linkcleaner`) — v26.0 (Build 26)
 
 > **[ VIBE-CODED PROOF OF CONCEPT ]**
 > **ZnepLinkCleaner** is a 100% vibe-coded proof of concept Android application and web portal ([https://linkcleaner.znep.com](https://linkcleaner.znep.com)) with public source & prompt-tracked Git history at **[https://github.com/znep/znep-link-cleaner](https://github.com/znep/znep-link-cleaner)**. Built iteratively through natural-language prompts in Google AI Studio, every prompt that modified the application and its corresponding changes are permanently recorded in each separate Git commit message, this `README.md`, `CHANGELOG.md`, `ReleaseNotes.kt`, the in-app **Protection / Rules** tab, and on the public web portal (`index.html` & `repo.html`).
@@ -6,14 +6,24 @@
 ---
 
 ## Standing Maintenance Rules (Mandatory)
-1. **Always Include Full Release History & Prompts**: Every modification to the app must add a new version entry to `ReleaseNotes.kt`, `README.md`, `CHANGELOG.md`, `download_portal/index.html`, and `download_portal/repo.html`, including the exact `userPrompt` that triggered the change, while preserving all prior releases (`v1.0.0` – `v25.0`+).
+1. **Always Include Full Release History & Prompts**: Every modification to the app must add a new version entry to `ReleaseNotes.kt`, `README.md`, `CHANGELOG.md`, `download_portal/index.html`, and `download_portal/repo.html`, including the exact `userPrompt` that triggered the change, while preserving all prior releases (`v1.0.0` – `v26.0`+).
 2. **Preserve Vibe-Coded Proof of Concept Messaging**: Maintain clear messaging in the app, GitHub repository, and web portal that this project is a vibe-coded proof of concept.
 3. **Host Public Web Portal on GitHub Pages (Zero-Token GitHub Actions)**: Serve `https://linkcleaner.znep.com` directly via GitHub Pages and GitHub Releases automated by `.github/workflows/release-and-pages.yml` (no local container web server or container PAT), with the portal APK download linking directly to `ZnepLinkCleaner-v<version>.apk`.
 4. **Public GitHub Repo (`https://github.com/znep/znep-link-cleaner`) & Automated Prompt-Tracked Releases**: Pushing `main` triggers GitHub Actions to auto-extract the latest `User Prompt:` and `Changes:` from `ReleaseNotes.kt`, create the annotated `v<version>` tag, compile and upload `ZnepLinkCleaner-v<version>.apk`, `ZnepLinkCleaner.bundle`, `ZnepLinkCleaner-git.zip`, and `ZnepLinkCleaner-v<version>-source.zip` to GitHub Releases, refresh `git_commits.json`, and deploy `https://linkcleaner.znep.com`.
 
 ---
 
-## Complete Release Notes & Vibe-Coding Prompt History (`v1.0.0` – `v25.0`)
+## Complete Release Notes & Vibe-Coding Prompt History (`v1.0.0` – `v26.0`)
+
+### `v26.0` (Build 26) — November 29, 2026
+**Zero-Token GitHub Actions Release & Pages Pipeline, Local Server Retirement & Versioned APK Downloads (v26.0 / Build 26)**
+- **User Prompt**:
+  > *"Let's do the zero token GitHub actions plan for now. / Now bump the app version so I can ensure it works end to end."*
+- **Changes**:
+  - Incremented `versionCode` from `25` to `26` and `versionName` to `"26.0"` to validate the zero-token GitHub Actions release and GitHub Pages pipeline end to end.
+  - Replaced the local container HTTP server (`server.py`) and Gradle `preBuild` daemon hook with unified `.github/workflows/release-and-pages.yml` powered by GitHub's built-in `GITHUB_TOKEN`.
+  - Automated `v<version>` annotated tag creation, signed debug APK compilation, GitHub Releases asset publishing (`ZnepLinkCleaner-v<version>.apk`, `ZnepLinkCleaner.apk`, `ZnepLinkCleaner.bundle`, `ZnepLinkCleaner-git.zip`, and `ZnepLinkCleaner-v<version>-source.zip`), and live Commit Explorer regeneration on `https://linkcleaner.znep.com`.
+  - Commented out `GITHUB_TOKEN` in `.env.example` so the Android app declares zero active runtime secrets and APK sharing stays unrestricted, while linking the portal APK button directly to versioned `ZnepLinkCleaner-v26.0.apk` downloads.
 
 ### `v25.0` (Build 25) — November 24, 2026
 **Hardened Archive Paywall Validation (`ft.com` Wayback Fix), Collapsible Compact Input Bar & Unified Above-the-Fold Clean + Paywall Card**

@@ -1,9 +1,19 @@
 # Changelog — ZnepLinkCleaner (`com.znep.linkcleaner`)
 
 > **VIBE-CODED PROOF OF CONCEPT**
-> Every release of **ZnepLinkCleaner** ([https://linkcleaner.znep.com](https://linkcleaner.znep.com) | Public GitHub: **[https://github.com/znep/znep-link-cleaner](https://github.com/znep/znep-link-cleaner)**) is built iteratively via natural-language prompts. This changelog records every functional release (`v1.0.0` through `v25.0`), the exact user prompt that modified the application, and the resulting engineering changes.
+> Every release of **ZnepLinkCleaner** ([https://linkcleaner.znep.com](https://linkcleaner.znep.com) | Public GitHub: **[https://github.com/znep/znep-link-cleaner](https://github.com/znep/znep-link-cleaner)**) is built iteratively via natural-language prompts. This changelog records every functional release (`v1.0.0` through `v26.0`), the exact user prompt that modified the application, and the resulting engineering changes.
 
 ---
+
+## [v26.0] — Build 26 (November 29, 2026)
+### Zero-Token GitHub Actions Release & Pages Pipeline, Local Server Retirement & Versioned APK Downloads (v26.0 / Build 26)
+- **Triggering User Prompt**:
+  > *"Let's do the zero token GitHub actions plan for now. / Now bump the app version so I can ensure it works end to end."*
+- **Highlights**:
+  - Incremented `versionCode` from `25` to `26` and `versionName` to `"26.0"` to validate the zero-token GitHub Actions release and GitHub Pages pipeline end to end.
+  - Replaced the local container HTTP server (`server.py`) and Gradle `preBuild` daemon hook with unified `.github/workflows/release-and-pages.yml` powered by GitHub's built-in `GITHUB_TOKEN`.
+  - Automated `v<version>` annotated tag creation, signed debug APK compilation, GitHub Releases asset publishing (`ZnepLinkCleaner-v<version>.apk`, `ZnepLinkCleaner.apk`, `ZnepLinkCleaner.bundle`, `ZnepLinkCleaner-git.zip`, and `ZnepLinkCleaner-v<version>-source.zip`), and live Commit Explorer regeneration on `https://linkcleaner.znep.com`.
+  - Commented out `GITHUB_TOKEN` in `.env.example` so the Android app declares zero active runtime secrets and APK sharing stays unrestricted, while linking the portal APK button directly to versioned `ZnepLinkCleaner-v26.0.apk` downloads.
 
 ## [v25.0] — Build 25 (November 24, 2026)
 ### Hardened Archive Paywall Validation (`ft.com` Wayback Fix), Collapsible Compact Input Bar & Unified Above-the-Fold Clean + Paywall Card
