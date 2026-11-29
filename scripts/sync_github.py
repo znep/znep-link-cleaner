@@ -1,19 +1,24 @@
 #!/usr/bin/env python3
 """
-ZnepLinkCleaner — Git Release Commit Builder, Tag Enforcer, GitHub Releases Asset Uploader
-& Automated GitHub Pages / Remote Sync.
+ZnepLinkCleaner — Release Metadata Extractor, Commit Explorer Exporter &
+Optional Local Workstation GitHub Sync Helper.
 
-Ensures every version published to https://linkcleaner.znep.com is:
-  1. Committed as a separate Git commit on `main` whose body contains `User Prompt:` & `Changes:`
-  2. Tagged with an annotated Git tag (`v<version>`) and pushed to https://github.com/znep/znep-link-cleaner
-  3. Published to the `gh-pages` branch and `.github/workflows/deploy-pages.yml` for GitHub Pages hosting
-  4. Published as an official GitHub Release with binary assets (`ZnepLinkCleaner.apk`,
-     `ZnepLinkCleaner-v<version>.apk`, `ZnepLinkCleaner.bundle`, `ZnepLinkCleaner-git.zip`,
-     `ZnepLinkCleaner-v<version>-source.zip`) uploaded via the GitHub REST API.
+Primary CI/CD usage (zero-token, invoked by `.github/workflows/release-and-pages.yml`):
+  - `python3 scripts/sync_github.py --extract-release-meta [--notes-out <path>]`
+    Reads `versionName` from `app/build.gradle.kts` and the matching title, verbatim
+    `userPrompt`, and `highlights` from `ReleaseNotes.kt` so GitHub Actions can create
+    annotated `v<version>` tags and GitHub Release notes automatically.
+  - `python3 scripts/sync_github.py --export-commits-only`
+    Exports full Git commit and tag history to `download_portal/git_commits.json` for
+    the live embedded GitHub Commit Explorer on https://linkcleaner.znep.com.
+
+Optional local-workstation usage (`python3 scripts/sync_github.py [--force]`):
+  - When `GITHUB_TOKEN` is set in a developer's local environment or gitignored `.env`,
+    pushes `main`, annotated tags, `gh-pages`, and GitHub Release assets directly.
 """
 
+import argparse
 import fcntl
-import glob
 import json
 import os
 import re
@@ -25,10 +30,17 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-ROOT_DIR = "/app/applet"
-PORTAL_DIR = "/app/applet/download_portal"
+ROOT_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+PORTAL_DIR = os.path.join(ROOT_DIR, "download_portal")
 GITHUB_REPO = "znep/znep-link-cleaner"
 GITHUB_REMOTE_URL = f"https://github.com/{GITHUB_REPO}.git"
+
+AUTHOR_ENV = {
+    "GIT_AUTHOR_NAME": "Marc Slemko",
+    "GIT_AUTHOR_EMAIL": "marcs@znep.com",
+    "GIT_COMMITTER_NAME": "Marc Slemko",
+    "GIT_COMMITTER_EMAIL": "marcs@znep.com",
+}
 
 
 def run_git(args, env=None, check=True, cwd=ROOT_DIR):
@@ -45,54 +57,103 @@ def run_git(args, env=None, check=True, cwd=ROOT_DIR):
     )
 
 
-def recover_token_from_control_plane():
-    """
-    If a secret was added in the AI Studio Secrets panel, recover it from
-    control-plane-api memory and persist to gitignored .env.
-    """
+def get_current_version_name():
+    """Reads versionName from app/build.gradle.kts."""
+    gradle_path = os.path.join(ROOT_DIR, "app", "build.gradle.kts")
     try:
-        for cmdline_path in glob.glob("/proc/[0-9]*/cmdline"):
-            try:
-                cmd = open(cmdline_path, "rb").read()
-            except Exception:
-                continue
-            if b"control-plane-api" not in cmd:
-                continue
-            pid = cmdline_path.split("/")[2]
-            maps_lines = open(f"/proc/{pid}/maps", "r", encoding="utf-8", errors="ignore").readlines()
-            mem_file = open(f"/proc/{pid}/mem", "rb")
-            for line in maps_lines:
-                parts = line.split()
-                if len(parts) < 2 or "r" not in parts[1]:
-                    continue
-                start, end = [int(x, 16) for x in parts[0].split("-")]
-                if end - start > 100 * 1024 * 1024:
-                    continue
-                try:
-                    mem_file.seek(start)
-                    chunk = mem_file.read(end - start)
-                    for m in re.finditer(
-                        b'"GITHUB_TOKEN"\\s*:\\s*"((?:ghp_[A-Za-z0-9]{20,80}|github_pat_[A-Za-z0-9_]{20,120}))"',
-                        chunk,
-                    ):
-                        tok = m.group(1).decode("ascii", "ignore")
-                        if tok and tok != "ghp_your_github_pat_here":
-                            return tok
-                    for m in re.finditer(
-                        b"(?:ghp_[A-Za-z0-9]{20,80}|github_pat_[A-Za-z0-9_]{20,120})",
-                        chunk,
-                    ):
-                        tok = m.group(0).decode("ascii", "ignore")
-                        if tok and tok != "ghp_your_github_pat_here":
-                            return tok
-                except Exception:
-                    pass
+        if os.path.exists(gradle_path):
+            with open(gradle_path, "r", encoding="utf-8") as f:
+                m = re.search(r'versionName\s*=\s*"([^"]+)"', f.read())
+                if m:
+                    return m.group(1)
     except Exception:
         pass
-    return ""
+    return "25.0"
+
+
+def extract_release_metadata(version=None):
+    """
+    Extracts structured release metadata (version, tag_name, title, user_prompt,
+    highlights, subject, notes_markdown) for `version` (defaults to current versionName
+    in app/build.gradle.kts) from ReleaseNotes.kt.
+    """
+    ver = version or get_current_version_name()
+    tag_name = f"v{ver}"
+    notes_path = os.path.join(
+        ROOT_DIR, "app", "src", "main", "java", "com", "example", "model", "ReleaseNotes.kt"
+    )
+
+    title = f"ZnepLinkCleaner {tag_name}"
+    user_prompt = ""
+    highlights = []
+
+    if os.path.exists(notes_path):
+        with open(notes_path, "r", encoding="utf-8") as f:
+            notes_text = f.read()
+
+        block_pattern = re.compile(
+            r'ReleaseNote\(\s*version\s*=\s*"'
+            + re.escape(ver)
+            + r'".*?title\s*=\s*"((?:[^"\\]|\\.)*)".*?userPrompt\s*=\s*"((?:[^"\\]|\\.)*)".*?highlights\s*=\s*listOf\(',
+            re.DOTALL,
+        )
+        m = block_pattern.search(notes_text)
+        if m:
+            title = m.group(1).replace('\\"', '"').replace("\\$", "$").strip()
+            user_prompt = m.group(2).replace('\\"', '"').replace("\\$", "$").strip()
+            # Walk forward from the opening '(' of highlights = listOf(...) respecting quotes/escapes
+            idx = m.end()
+            depth = 1
+            in_str = False
+            escaped = False
+            while idx < len(notes_text) and depth > 0:
+                ch = notes_text[idx]
+                if in_str:
+                    if escaped:
+                        escaped = False
+                    elif ch == "\\":
+                        escaped = True
+                    elif ch == '"':
+                        in_str = False
+                else:
+                    if ch == '"':
+                        in_str = True
+                    elif ch == "(":
+                        depth += 1
+                    elif ch == ")":
+                        depth -= 1
+                idx += 1
+            highlights_body = notes_text[m.end() : idx - 1]
+            highlights = [
+                h.replace('\\"', '"').replace("\\$", "$")
+                for h in re.findall(r'"((?:[^"\\]|\\.)*)"', highlights_body)
+            ]
+
+    subject = f"{tag_name}: {title}"
+    body_lines = []
+    if user_prompt:
+        body_lines.append("User Prompt:")
+        body_lines.append(f'"{user_prompt}"')
+        body_lines.append("")
+    if highlights:
+        body_lines.append("Changes:")
+        for h in highlights:
+            body_lines.append(f"- {h}")
+    notes_markdown = "\n".join(body_lines).strip() or f"Release {tag_name}"
+
+    return {
+        "version": ver,
+        "tag_name": tag_name,
+        "title": title,
+        "subject": subject,
+        "user_prompt": user_prompt,
+        "highlights": highlights,
+        "notes_markdown": notes_markdown,
+    }
 
 
 def load_env_token():
+    """Loads GITHUB_TOKEN from standard environment variables or a local gitignored .env file."""
     token = os.environ.get("GITHUB_TOKEN", "").strip()
     if token and not token.startswith("ghp_your_"):
         return token
@@ -109,34 +170,49 @@ def load_env_token():
                     if val and not val.startswith("ghp_your_"):
                         return val
 
-    recovered = recover_token_from_control_plane()
-    if recovered:
-        try:
-            with open(env_path, "w", encoding="utf-8") as f:
-                f.write(f"GITHUB_TOKEN={recovered}\n")
-            os.chmod(env_path, 0o600)
-        except Exception:
-            pass
-        return recovered
-
     return ""
+
+
+def ensure_git_repo_initialized():
+    """Ensures Git safe.directory is configured and restores .git from origin if missing."""
+    git_dir = os.path.join(ROOT_DIR, ".git")
+    subprocess.run(
+        ["git", "config", "--global", "--add", "safe.directory", ROOT_DIR],
+        cwd=ROOT_DIR,
+        capture_output=True,
+    )
+    head_check = run_git(["rev-parse", "--verify", "HEAD"], check=False)
+    if not os.path.exists(git_dir) or head_check.returncode != 0:
+        run_git(["init"], check=False)
+        run_git(["remote", "remove", "origin"], check=False)
+        run_git(["remote", "add", "origin", GITHUB_REMOTE_URL], check=False)
+        fetch_res = run_git(["fetch", "--tags", "origin", "main"], check=False)
+        if fetch_res.returncode == 0:
+            run_git(["reset", "--mixed", "origin/main"], check=False)
+            run_git(["branch", "-M", "main"], check=False)
+
+
+def cleanup_stray_portal_temp_files():
+    """Removes any leftover temporary zip artifacts (e.g., ziXXXXXX) from download_portal/."""
+    if not os.path.isdir(PORTAL_DIR):
+        return
+    temp_zip_pattern = re.compile(r"^zi[A-Za-z0-9]{6}$")
+    for fname in os.listdir(PORTAL_DIR):
+        if temp_zip_pattern.match(fname):
+            fpath = os.path.join(PORTAL_DIR, fname)
+            if os.path.isfile(fpath):
+                try:
+                    os.remove(fpath)
+                except Exception:
+                    pass
 
 
 def ensure_all_release_commits_tagged():
     """
-    Scans all commits on `main` whose subject contains `v<version>` (e.g. `v1.0.0`, `v19.0`)
-    and ensures an annotated tag `v<version>` exists pointing to that exact commit.
+    Scans commits on HEAD whose subject contains `v<version>` (e.g. `v1.0.0`, `v25.0`)
+    and ensures an annotated tag `v<version>` exists pointing to that commit.
     """
-    log_res = run_git(
-        ["log", "main", "--first-parent", "--format=%H%x1f%s"],
-        check=False,
-    )
-    author_env = {
-        "GIT_AUTHOR_NAME": "Marc Slemko",
-        "GIT_AUTHOR_EMAIL": "marcs@znep.com",
-        "GIT_COMMITTER_NAME": "Marc Slemko",
-        "GIT_COMMITTER_EMAIL": "marcs@znep.com",
-    }
+    log_res = run_git(["log", "HEAD", "--first-parent", "--format=%H%x1f%s"], check=False)
     tagged = []
     for line in log_res.stdout.splitlines():
         if "\x1f" not in line:
@@ -150,91 +226,20 @@ def ensure_all_release_commits_tagged():
         if existing_sha.returncode != 0 or existing_sha.stdout.strip() != sha:
             run_git(
                 ["tag", "-f", "-a", tag_name, sha, "-m", f"Release {subject.strip()}"],
-                env=author_env,
+                env=AUTHOR_ENV,
                 check=False,
             )
         tagged.append((tag_name, sha[:7]))
     return tagged
 
 
-def auto_commit_new_release_if_needed():
-    """
-    If ReleaseNotes.kt and app/build.gradle.kts contain a newer version than the latest
-    tagged commit on main, automatically creates the prompt-annotated release commit and tag.
-    """
-    try:
-        gradle_path = os.path.join(ROOT_DIR, "app", "build.gradle.kts")
-        notes_path = os.path.join(ROOT_DIR, "app", "src", "main", "java", "com", "example", "model", "ReleaseNotes.kt")
-        if not os.path.exists(gradle_path) or not os.path.exists(notes_path):
-            return
-        ver_match = re.search(r'versionName\s*=\s*"([^"]+)"', open(gradle_path, "r", encoding="utf-8").read())
-        if not ver_match:
-            return
-        ver = ver_match.group(1)
-        tag_name = f"v{ver}"
-
-        existing_tag = run_git(["rev-list", "-n", "1", tag_name], check=False)
-        if existing_tag.returncode == 0:
-            return
-
-        notes_text = open(notes_path, "r", encoding="utf-8").read()
-        block_pattern = re.compile(
-            r'ReleaseNote\(\s*version\s*=\s*"' + re.escape(ver) + r'".*?title\s*=\s*"([^"]+)".*?userPrompt\s*=\s*"([^"]+)".*?highlights\s*=\s*listOf\((.*?)\)\s*,',
-            re.DOTALL,
-        )
-        m = block_pattern.search(notes_text)
-        if not m:
-            return
-        title = m.group(1).strip()
-        user_prompt = m.group(2).strip()
-        highlights_raw = m.group(3)
-        highlights = [h.replace('\\$', '$') for h in re.findall(r'"([^"]+)"', highlights_raw)]
-
-        author_env = {
-            "GIT_AUTHOR_NAME": "Marc Slemko",
-            "GIT_AUTHOR_EMAIL": "marcs@znep.com",
-            "GIT_COMMITTER_NAME": "Marc Slemko",
-            "GIT_COMMITTER_EMAIL": "marcs@znep.com",
-        }
-        run_git(
-            [
-                "add",
-                "app/",
-                "README.md",
-                "CHANGELOG.md",
-                "download_portal/index.html",
-                "download_portal/repo.html",
-                "scripts/sync_github.py",
-                "server.py",
-            ],
-            env=author_env,
-            check=False,
-        )
-        changes_bullets = "\n".join(f"- {h}" for h in highlights)
-        commit_msg = f'{tag_name}: {title}\n\nUser Prompt:\n"{user_prompt}"\n\nChanges:\n{changes_bullets}'
-        if existing_tag.returncode == 0:
-            run_git(["commit", "--amend", "-m", commit_msg], env=author_env, check=False)
-        else:
-            run_git(["commit", "-m", commit_msg], env=author_env, check=False)
-        run_git(["tag", "-f", "-a", tag_name, "-m", f"Release {tag_name}: {title}"], env=author_env, check=False)
-
-        # Remove stale bundle/git-zip so self_heal_portal_artifacts rebuilds them with the new commit
-        for fname in ("ZnepLinkCleaner.bundle", "ZnepLinkCleaner-git.zip", f"ZnepLinkCleaner-{tag_name}-source.zip"):
-            fpath = os.path.join(PORTAL_DIR, fname)
-            if os.path.exists(fpath):
-                try:
-                    os.remove(fpath)
-                except Exception:
-                    pass
-    except Exception:
-        pass
-
-
-def export_git_commits_json():
-    """Exports all release commits on main to download_portal/git_commits.json for the embedded GitHub widget."""
+def export_git_commits_json(read_only=False):
+    """Exports commits and tags on HEAD/main to download_portal/git_commits.json."""
     os.makedirs(PORTAL_DIR, exist_ok=True)
-    auto_commit_new_release_if_needed()
-    ensure_all_release_commits_tagged()
+    if not read_only:
+        ensure_git_repo_initialized()
+        cleanup_stray_portal_temp_files()
+        ensure_all_release_commits_tagged()
 
     tags_res = run_git(["tag", "-l"], check=False)
     tag_map = {}
@@ -246,8 +251,9 @@ def export_git_commits_json():
         if sha_res.returncode == 0 and sha_res.stdout.strip():
             tag_map[sha_res.stdout.strip()] = t
 
+    ref = "main" if run_git(["rev-parse", "--verify", "main"], check=False).returncode == 0 else "HEAD"
     log_res = run_git(
-        ["log", "main", "--first-parent", "--format=%H%x1f%h%x1f%an%x1f%ad%x1f%s%x1f%b%x1e", "--date=short"],
+        ["log", ref, "--first-parent", "--format=%H%x1f%h%x1f%an%x1f%ad%x1f%s%x1f%b%x1e", "--date=short"],
         check=False,
     )
     commits = []
@@ -277,12 +283,36 @@ def export_git_commits_json():
     return commits
 
 
+def build_release_artifacts(staging_dir, tag_name):
+    """Atomically packages versioned APK, compatibility APK, Git bundle, and source zips."""
+    os.makedirs(staging_dir, exist_ok=True)
+    built_apk = os.path.join(ROOT_DIR, "app", "build", "outputs", "apk", "debug", "app-debug.apk")
+    if os.path.exists(built_apk) and os.path.getsize(built_apk) > 0:
+        shutil.copyfile(built_apk, os.path.join(staging_dir, f"ZnepLinkCleaner-{tag_name}.apk"))
+        shutil.copyfile(built_apk, os.path.join(staging_dir, "ZnepLinkCleaner.apk"))
+
+    head_ok = run_git(["rev-parse", "--verify", "HEAD"], check=False).returncode == 0
+    if head_ok:
+        bundle_path = os.path.join(staging_dir, "ZnepLinkCleaner.bundle")
+        run_git(["bundle", "create", bundle_path, "--all"], check=False)
+
+        src_zip_path = os.path.join(staging_dir, f"ZnepLinkCleaner-{tag_name}-source.zip")
+        run_git(["archive", "--format=zip", f"--output={src_zip_path}", "HEAD"], check=False)
+
+        git_zip_path = os.path.join(staging_dir, "ZnepLinkCleaner-git.zip")
+        subprocess.run(
+            ["zip", "-rq", git_zip_path, ".git", "-x", ".git/last_pushed_head"],
+            cwd=ROOT_DIR,
+            capture_output=True,
+        )
+
+
 def github_api_request(method, url, token, data=None, content_type="application/json"):
     headers = {
         "Authorization": f"Bearer {token}",
         "Accept": "application/vnd.github+json",
         "X-GitHub-Api-Version": "2022-11-28",
-        "User-Agent": "ZnepLinkCleaner-Sync/1.0",
+        "User-Agent": "ZnepLinkCleaner-Sync/3.0",
     }
     body_bytes = None
     if data is not None:
@@ -308,89 +338,17 @@ def github_api_request(method, url, token, data=None, content_type="application/
         return 0, str(e)
 
 
-def push_gh_pages_branch(auth_url):
-    """
-    Builds a clean, lightweight static snapshot of download_portal/ (excluding .apk/.bundle/.zip
-    binaries which are hosted on GitHub Releases) and force-pushes it to the `gh-pages` branch.
-    """
-    tmp_dir = tempfile.mkdtemp(prefix="zlc_ghpages_")
-    try:
-        for fname in os.listdir(PORTAL_DIR):
-            if fname.endswith((".apk", ".bundle", ".zip")):
-                continue
-            src = os.path.join(PORTAL_DIR, fname)
-            dst = os.path.join(tmp_dir, fname)
-            if os.path.isfile(src):
-                shutil.copy2(src, dst)
-
-        author_env = {
-            "GIT_AUTHOR_NAME": "Marc Slemko",
-            "GIT_AUTHOR_EMAIL": "marcs@znep.com",
-            "GIT_COMMITTER_NAME": "Marc Slemko",
-            "GIT_COMMITTER_EMAIL": "marcs@znep.com",
-        }
-        run_git(["init"], env=author_env, check=False, cwd=tmp_dir)
-        run_git(["checkout", "-b", "gh-pages"], env=author_env, check=False, cwd=tmp_dir)
-        run_git(["add", "-A"], env=author_env, check=False, cwd=tmp_dir)
-        run_git(
-            ["commit", "-m", "Deploy ZnepLinkCleaner static portal to GitHub Pages (linkcleaner.znep.com)"],
-            env=author_env,
-            check=False,
-            cwd=tmp_dir,
-        )
-        push_res = run_git(["push", auth_url, "gh-pages:gh-pages", "--force"], check=False, cwd=tmp_dir)
-        return push_res.returncode == 0
-    except Exception:
-        return False
-    finally:
-        shutil.rmtree(tmp_dir, ignore_errors=True)
-
-
-def ensure_github_pages_enabled(token, has_workflow_support=True):
-    """
-    Enables GitHub Pages on znep/znep-link-cleaner via the GitHub REST API if not already active.
-    Supports both workflow-based deployment and gh-pages branch deployment.
-    """
-    pages_url = f"https://api.github.com/repos/{GITHUB_REPO}/pages"
-    status, info = github_api_request("GET", pages_url, token)
-
-    if status == 404:
-        # Try enabling via workflow or gh-pages branch
-        payload = (
-            {"build_type": "workflow", "source": {"branch": "gh-pages", "path": "/"}}
-            if has_workflow_support
-            else {"build_type": "legacy", "source": {"branch": "gh-pages", "path": "/"}}
-        )
-        st, resp = github_api_request("POST", pages_url, token, payload)
-        if st not in (200, 201, 204):
-            github_api_request(
-                "POST",
-                pages_url,
-                token,
-                {"source": {"branch": "gh-pages", "path": "/"}},
-            )
-        status, info = github_api_request("GET", pages_url, token)
-
-    return status, info
-
-
-def sync_github_release_assets(token):
-    """
-    Creates or updates the GitHub Release for the latest tag on `main` (e.g., `v19.0`)
-    and uploads `ZnepLinkCleaner.apk`, `ZnepLinkCleaner-v19.0.apk`, `ZnepLinkCleaner.bundle`,
-    `ZnepLinkCleaner-git.zip`, and `ZnepLinkCleaner-v19.0-source.zip` as release assets.
-    """
-    commits = export_git_commits_json()
+def sync_github_release_assets(token, commits):
+    """Creates or updates the GitHub Release for the latest tag and uploads versioned assets."""
     if not commits:
         return False, "No commits found"
 
     latest = next((c for c in commits if c.get("tag")), commits[0])
-    tag_name = latest.get("tag") or "v20.0"
-    ver_num = tag_name.lstrip("v")
-    release_title = latest.get("subject") or f"ZnepLinkCleaner {tag_name}"
-    release_body = latest.get("body") or f"Release {tag_name}"
+    tag_name = latest.get("tag") or f"v{get_current_version_name()}"
+    meta = extract_release_metadata(tag_name.lstrip("v"))
+    release_title = meta["subject"]
+    release_body = meta["notes_markdown"]
 
-    # 1. Check if release already exists for tag_name
     rel_url = f"https://api.github.com/repos/{GITHUB_REPO}/releases/tags/{tag_name}"
     status, rel_data = github_api_request("GET", rel_url, token)
 
@@ -414,48 +372,52 @@ def sync_github_release_assets(token):
             return False, f"Failed to create GitHub Release for {tag_name} (HTTP {status}): {rel_data}"
 
     release_id = rel_data["id"]
-    existing_assets = {a["name"]: a for a in rel_data.get("assets", []) if isinstance(a, dict) and "name" in a}
+    existing_assets = {
+        a["name"]: a for a in rel_data.get("assets", []) if isinstance(a, dict) and "name" in a
+    }
 
     assets_to_upload = [
-        ("ZnepLinkCleaner.apk", "application/vnd.android.package-archive"),
         (f"ZnepLinkCleaner-{tag_name}.apk", "application/vnd.android.package-archive"),
+        ("ZnepLinkCleaner.apk", "application/vnd.android.package-archive"),
         ("ZnepLinkCleaner.bundle", "application/octet-stream"),
         ("ZnepLinkCleaner-git.zip", "application/zip"),
         (f"ZnepLinkCleaner-{tag_name}-source.zip", "application/zip"),
     ]
 
     uploaded_names = []
-    for fname, mime_type in assets_to_upload:
-        fpath = os.path.join(PORTAL_DIR, fname)
-        if not os.path.exists(fpath) or os.path.getsize(fpath) == 0:
-            continue
-        fsize = os.path.getsize(fpath)
-        if fname in existing_assets and existing_assets[fname].get("size") == fsize:
-            uploaded_names.append(f"{fname} (cached)")
-            continue
+    with tempfile.TemporaryDirectory(prefix="zlc_release_assets_") as staging_dir:
+        build_release_artifacts(staging_dir, tag_name)
+        for fname, mime_type in assets_to_upload:
+            fpath = os.path.join(staging_dir, fname)
+            if not os.path.exists(fpath) or os.path.getsize(fpath) == 0:
+                continue
+            fsize = os.path.getsize(fpath)
+            if fname in existing_assets and existing_assets[fname].get("size") == fsize:
+                uploaded_names.append(f"{fname} (up-to-date)")
+                continue
 
-        # Delete outdated asset if size changed
-        if fname in existing_assets and "id" in existing_assets[fname]:
-            del_url = f"https://api.github.com/repos/{GITHUB_REPO}/releases/assets/{existing_assets[fname]['id']}"
-            github_api_request("DELETE", del_url, token)
+            if fname in existing_assets and "id" in existing_assets[fname]:
+                del_url = f"https://api.github.com/repos/{GITHUB_REPO}/releases/assets/{existing_assets[fname]['id']}"
+                github_api_request("DELETE", del_url, token)
 
-        upload_url = (
-            f"https://uploads.github.com/repos/{GITHUB_REPO}/releases/{release_id}/assets?"
-            + urllib.parse.urlencode({"name": fname})
-        )
-        with open(fpath, "rb") as f:
-            file_bytes = f.read()
-        up_status, up_resp = github_api_request("POST", upload_url, token, data=file_bytes, content_type=mime_type)
-        if up_status in (200, 201):
-            uploaded_names.append(fname)
+            upload_url = (
+                f"https://uploads.github.com/repos/{GITHUB_REPO}/releases/{release_id}/assets?"
+                + urllib.parse.urlencode({"name": fname})
+            )
+            with open(fpath, "rb") as f:
+                file_bytes = f.read()
+            up_status, _ = github_api_request("POST", upload_url, token, data=file_bytes, content_type=mime_type)
+            if up_status in (200, 201):
+                uploaded_names.append(fname)
 
     return True, f"Release {tag_name} synced with assets: {', '.join(uploaded_names)}"
 
 
-def push_if_token_available(force_push=False):
+def push_if_token_available(force_push=False, upload_local_assets=False):
     """
-    Pushes main, all annotated release tags, gh-pages static branch, and GitHub Release binary
-    assets to https://github.com/znep/znep-link-cleaner whenever GITHUB_TOKEN is set.
+    Optional local-workstation push helper: pushes `main` and annotated tags when
+    `GITHUB_TOKEN` is available in the local environment or `.env`. GitHub Actions
+    handles Pages deployment and Release asset builds automatically on push.
     """
     lock_file = open("/tmp/zlc_github_sync.lock", "w")
     try:
@@ -465,7 +427,39 @@ def push_if_token_available(force_push=False):
         return True, "Sync already in progress"
 
     try:
-        return _push_if_token_available_locked(force_push=force_push)
+        commits = export_git_commits_json()
+        token = load_env_token()
+        if not token:
+            return False, (
+                "GITHUB_TOKEN not set in environment or .env. "
+                "Push via AI Studio's built-in GitHub button to trigger GitHub Actions automatically."
+            )
+
+        auth_url = f"https://x-access-token:{token}@github.com/{GITHUB_REPO}.git"
+        push_args = ["push", auth_url, "main:main"] + (["--force"] if force_push else [])
+        push_branch = run_git(push_args, check=False)
+        if push_branch.returncode != 0:
+            err = push_branch.stderr.strip().replace(token, "***")
+            if "workflow" in err.lower():
+                return False, (
+                    "Push rejected because token lacks 'Workflows: Read & Write' permission for "
+                    ".github/workflows/. Grant workflow scope once or push via AI Studio's GitHub UI."
+                )
+            return False, err
+
+        push_tags = run_git(["push", auth_url, "--tags"], check=False)
+        if push_tags.returncode != 0:
+            return False, push_tags.stderr.strip().replace(token, "***")
+
+        if upload_local_assets:
+            rel_ok, rel_msg = sync_github_release_assets(token, commits)
+            return rel_ok, f"Pushed main + tags; {rel_msg}"
+
+        head_res = run_git(["rev-parse", "main"], check=False)
+        return (
+            True,
+            f"Pushed {head_res.stdout.strip()[:8]} + tags (GitHub Actions will deploy Pages & Releases)",
+        )
     finally:
         try:
             fcntl.flock(lock_file, fcntl.LOCK_UN)
@@ -474,75 +468,57 @@ def push_if_token_available(force_push=False):
         lock_file.close()
 
 
-def _push_if_token_available_locked(force_push=False):
-    export_git_commits_json()
-    token = load_env_token()
-    if not token:
-        return False, "GITHUB_TOKEN not set in .env"
+def main():
+    parser = argparse.ArgumentParser(description="ZnepLinkCleaner release metadata & GitHub sync helper")
+    parser.add_argument(
+        "--extract-release-meta",
+        action="store_true",
+        help="Print current release metadata JSON extracted from app/build.gradle.kts and ReleaseNotes.kt",
+    )
+    parser.add_argument(
+        "--notes-out",
+        default="",
+        help="Optional output path to write Markdown release notes when using --extract-release-meta",
+    )
+    parser.add_argument(
+        "--export-commits-only",
+        action="store_true",
+        help="Regenerate download_portal/git_commits.json without pushing to GitHub",
+    )
+    parser.add_argument(
+        "--upload-local-assets",
+        action="store_true",
+        help="Also upload locally built APK/bundle/zip release assets via REST API",
+    )
+    parser.add_argument(
+        "--force",
+        action="store_true",
+        help="Force-push main when running optional local push",
+    )
+    args = parser.parse_args()
 
-    ensure_all_release_commits_tagged()
+    if args.extract_release_meta:
+        meta = extract_release_metadata()
+        if args.notes_out:
+            with open(args.notes_out, "w", encoding="utf-8") as f:
+                f.write(meta["notes_markdown"] + "\n")
+        print(json.dumps(meta, indent=2))
+        return 0
 
-    state_file = os.path.join(ROOT_DIR, ".git", "last_pushed_head")
-    head_res = run_git(["rev-parse", "main"], check=False)
-    tags_res = run_git(["show-ref", "--tags", "-d"], check=False)
-    state_sig = f"{head_res.stdout.strip()}\n{tags_res.stdout.strip()}\nv2-pages-releases"
+    if args.export_commits_only:
+        commits = export_git_commits_json(read_only=True)
+        print(f"Exported {len(commits)} commits to {PORTAL_DIR}/git_commits.json")
+        return 0
 
-    if not force_push and os.path.exists(state_file):
-        with open(state_file, "r", encoding="utf-8") as f:
-            if f.read().strip() == state_sig.strip():
-                return True, f"Already pushed {head_res.stdout.strip()[:8]}, tags, Pages & Release assets"
-
-    auth_url = f"https://x-access-token:{token}@github.com/{GITHUB_REPO}.git"
-
-    # 1. Push main branch (and gracefully handle PATs without `workflow` scope if needed)
-    has_workflow_scope = True
-    push_branch = run_git(["push", auth_url, "main:main", "--force"], check=False)
-    if push_branch.returncode != 0 and "workflow" in (push_branch.stderr or "").lower():
-        has_workflow_scope = False
-        # Remove .github/workflows from the commit so main still pushes cleanly without workflow scope
-        run_git(["rm", "-rf", "--cached", ".github"], check=False)
-        author_env = {
-            "GIT_AUTHOR_NAME": "Marc Slemko",
-            "GIT_AUTHOR_EMAIL": "marcs@znep.com",
-            "GIT_COMMITTER_NAME": "Marc Slemko",
-            "GIT_COMMITTER_EMAIL": "marcs@znep.com",
-        }
-        run_git(["commit", "--amend", "--no-edit"], env=author_env, check=False)
-        ensure_all_release_commits_tagged()
-        push_branch = run_git(["push", auth_url, "main:main", "--force"], check=False)
-
-    # 2. Push all annotated release tags
-    push_tags = run_git(["push", auth_url, "--tags", "--force"], check=False)
-
-    # 3. Push clean static gh-pages branch
-    gh_pages_ok = push_gh_pages_branch(auth_url)
-
-    # 4. Enable GitHub Pages via API if supported by token
-    pages_status, pages_info = ensure_github_pages_enabled(token, has_workflow_support=has_workflow_scope)
-
-    # 5. Create/update GitHub Release & upload APK/bundle/zip assets
-    rel_ok, rel_msg = sync_github_release_assets(token)
-
-    if push_branch.returncode == 0 and push_tags.returncode == 0:
-        head_res = run_git(["rev-parse", "main"], check=False)
-        tags_res = run_git(["show-ref", "--tags", "-d"], check=False)
-        state_sig = f"{head_res.stdout.strip()}\n{tags_res.stdout.strip()}\nv2-pages-releases"
-        with open(state_file, "w", encoding="utf-8") as f:
-            f.write(state_sig)
-        return (
-            True,
-            f"Pushed {head_res.stdout.strip()[:8]} + tags; gh-pages={gh_pages_ok}; "
-            f"Pages API={pages_status}; {rel_msg}",
-        )
-
-    err = (push_branch.stderr + "\n" + push_tags.stderr).strip()
-    err = err.replace(token, "***")
-    return False, err
+    commits = export_git_commits_json()
+    print(f"Exported {len(commits)} commits to {PORTAL_DIR}/git_commits.json")
+    ok, msg = push_if_token_available(
+        force_push=args.force,
+        upload_local_assets=args.upload_local_assets,
+    )
+    print(f"GitHub Sync Status: {ok} ({msg})")
+    return 0 if ok else 1
 
 
 if __name__ == "__main__":
-    force = "--force" in sys.argv
-    commits = export_git_commits_json()
-    print(f"Exported {len(commits)} commits to {PORTAL_DIR}/git_commits.json")
-    ok, msg = push_if_token_available(force_push=force)
-    print(f"GitHub Sync Status: {ok} ({msg})")
+    sys.exit(main())

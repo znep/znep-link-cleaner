@@ -1,7 +1,52 @@
 [
   {
-    "sha": "c4edb72f5d4976c1e01dfd57103538756fa166be",
-    "short_sha": "c4edb72",
+    "sha": "bf638eabf0dcd2d021c5b47ecd88ce6506c7bc16",
+    "short_sha": "bf638ea",
+    "author": "Marc Slemko",
+    "date": "2026-11-29",
+    "subject": "chore(ci): adopt zero-token GitHub Actions pipeline for releases and GitHub Pages",
+    "body": "Changes:\n- Replaced deploy-pages.yml with unified .github/workflows/release-and-pages.yml using GitHub Actions built-in GITHUB_TOKEN to auto-tag v<version>, compile the signed debug APK, package all 5 release artifacts (ZnepLinkCleaner-v<version>.apk, ZnepLinkCleaner.apk, ZnepLinkCleaner.bundle, ZnepLinkCleaner-git.zip, ZnepLinkCleaner-v<version>-source.zip), publish/update GitHub Releases, refresh download_portal/git_commits.json, and deploy https://linkcleaner.znep.com via GitHub Pages.\n- Commented out GITHUB_TOKEN in .env.example so the Android app requires zero runtime secrets and APK sharing stays unrestricted.\n- Updated scripts/sync_github.py with --extract-release-meta and --export-commits-only CI helper modes and removed container memory scraping.\n- Updated AGENTS.md, README.md, .gitignore, and ReleaseNotes.kt KDoc standing instructions to reflect the zero-token GitHub Actions workflow (keeping versionCode 25 / v25.0 unchanged).",
+    "tag": ""
+  },
+  {
+    "sha": "2f752ad80a4043be126a4e474f7fc992ea024efd",
+    "short_sha": "2f752ad",
+    "author": "Marc Slemko",
+    "date": "2026-11-29",
+    "subject": "chore(infra): retire local web server, make sync_github.py standalone & use versioned APK downloads",
+    "body": "User Prompt:\n\"We can remove the web server that serves the website, the published GitHub pages version is sufficient, but need to ensure it is still pushing git repo changes to GitHub. [Selected: Run sync script directly on each change; Keep APK, Git bundle, and source zips; Keep v25.0 (infrastructure commit only)] / Also update things so the APK includes the version in the filename when downloaded.\"\n\nChanges:\n- Deleted local port-3000 HTTP server & Nginx watchdog (server.py) and removed EnsurePortalDaemonTask from app/build.gradle.kts so debug and release builds are 100% hermetic\n- Refactored scripts/sync_github.py into a standalone on-demand GitHub sync & atomic release artifact packager (versioned APK, compatibility alias, Git bundle, .git zip, source zip) without auto-amending tagged releases\n- Updated download_portal/index.html to link directly to ZnepLinkCleaner-v25.0.apk on GitHub Releases so browsers save the versioned APK filename across origins\n- Updated AGENTS.md, README.md, .env.example, diagram.svg, and ReleaseNotes.kt standing comments for GitHub Pages-only hosting and direct sync_github.py execution",
+    "tag": ""
+  },
+  {
+    "sha": "ce2b5468712eb9ba30a24ca293b1dcdf22cd7cf7",
+    "short_sha": "ce2b546",
+    "author": "Marc Slemko",
+    "date": "2026-11-24",
+    "subject": "v25.0: Hardened Archive Paywall Validation (FT.com Wayback Fix), Collapsible Compact Input Bar & Unified Above-the-Fold Clean + Paywall Card",
+    "body": "User Prompt:\n\"Two issues found. 1. It shows ft.com links as accessible as the full article on web.archive.org even when it is still paywalled there. 2. The ux needs tweaking so it is clear a link is paywalled above the fold on a phone. It still needs cleaning before de-paywalling but there is too much clutter especially if it is already clean and just paywalled. This may require integrating the UX of the two functions more. [Selected: Collapse input to compact bar with Edit/Clear; Single unified card with compact actions and inline archives; Demote to muted footer labeled Paywalled Snapshot]\"\n\nChanges:",
+    "tag": "v25.0"
+  },
+  {
+    "sha": "070ca2fbf04b98c985164a6be8b1bd83e476d49f",
+    "short_sha": "070ca2f",
+    "author": "Marc Slemko",
+    "date": "2026-11-24",
+    "subject": "v24.0: Hybrid Paywall & Region-Lock Detection, Trust-Ordered Archival Link Lookup, Two-Stage Full-Article Validation & Smart Clipboard Bundling",
+    "body": "User Prompt:\n\"I want to explore adding the ability to find archived links that bypass paywalls. If a link is detected as paywalled or otherwise blocked, there should be a new ux section that offers archival links. Propose methods for (1) determining if a link is paywalled or region locked and the (2) determining what archival sites have the full article and displaying them on order of trust with an indicator of if they are validated. This capability is orthogonal to cleaning links but can fit nicely into the same UX flow. [Selected: Hybrid known-domain list + live HTTP/HTML check; Auto-detect paywall, tap to search archives; Two-stage API check + full-text heuristic; Curated archives (Wayback, Perma.cc, Archive.today, Ghostarchive)] / When copied to the clipboard, include the original paywalled link and the archival link, indicating it is paywalled. Include the title as well if it isn't represented in the URL.\"\n\nChanges:\n- Added Hybrid Paywall & Region-Lock Detection combining an instant offline registry of 50 known hard/metered publishers with a bounded SSRF-safe live HTTP/HTML probe (HTTP 402/451/403, subscribe/login redirects, Schema.org JSON-LD isAccessibleForFree=false, paywall vendor scripts, and geo-block copy) while honoring Offline-Only Mode\n- Added an orthogonal Archive Recovery UX section inside CleanScreen that auto-reveals on paywalled/region-locked links (with a compact manual '[+] Check Web Archives' trigger on unflagged links) and keeps all third-party archive lookups strictly user-initiated",
+    "tag": "v24.0"
+  },
+  {
+    "sha": "8983aac41864b0130a55215bd8fec8d7eafe1ccb",
+    "short_sha": "8983aac",
+    "author": "Marc Slemko",
+    "date": "2026-11-24",
+    "subject": "v23.0: Reddit Opaque Share Link (/r/<sub>/s/<id> & /u/<user>/s/<id>) Expansion, Readable Title Permalink Resolution & Deep-Link Tracker Purge",
+    "body": "User Prompt:\n\"I tried to expand a Reddit link from the https://www.reddit.com/r/Seattle/s/XXXXXXXXXX form to a readable untracked link with the reddit and title included. [Selected: Expand both /r/<sub>/s/<id> and /u/<user>/s/<id> share links; Comment threads: Keep readable path + comment ID, strip all tracking params]\"\n\nChanges:\n- Added automatic HTTP redirect & canonical permalink expansion for Reddit opaque share links (reddit.com/r/<subreddit>/s/<id>, reddit.com/u/<user>/s/<id>, and reddit.com/user/<user>/s/<id>) into human-readable https://www.reddit.com/r/<subreddit>/comments/<postId>/<post_title_slug>/ URLs\n- Preserved full comment thread context paths (/r/<subreddit>/comments/<postId>/<title_slug>/<commentId>/) when expanding Reddit comment share links while stripping all tracking query parameters\n- Expanded Reddit telemetry & Branch.io deep-link tracker dictionary to purge $deep_link, %24deep_link, correlation_id, ref, ref_campaign, ref_source, _branch_match_id, _branch_referrer, rdt_cid, post_fullname, and chainedPosts alongside share_id, shrid, and rdt\n- Added HTML canonical/og:url/meta-refresh fallback resolution in UrlExpander when Reddit serves a 200 HTML redirect response, plus bounded network expansion for in-place ACTION_PROCESS_TEXT ('Zlc') replacements and a [ Reddit ] test chip",
+    "tag": "v23.0"
+  },
+  {
+    "sha": "b75fc5c55898b0354df6e993c881ff3287fe6c36",
+    "short_sha": "b75fc5c",
     "author": "Marc Slemko",
     "date": "2026-11-03",
     "subject": "v22.0: Compact 'Zlc' Text Selection Toolbar Action, text/* MIME Expansion, HTTP/HTTPS Smart Selection Link Handler & Partial 'https' Selection Guard",

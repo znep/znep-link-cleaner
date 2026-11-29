@@ -165,17 +165,17 @@
 
     <g transform="translate(12, 60)">
       <rect width="166" height="110" rx="8" fill="#0b1120" stroke="#1e293b"/>
-      <text x="10" y="22" font-family="monospace" font-size="10" font-weight="bold" fill="#38bdf8">Cloud Run Backend</text>
-      <text x="10" y="42" font-family="sans-serif" font-size="9" fill="#94a3b8">• Hosted in us-east1</text>
-      <text x="10" y="58" font-family="sans-serif" font-size="9" fill="#94a3b8">• Fully managed by</text>
-      <text x="10" y="74" font-family="sans-serif" font-size="9" fill="#f8fafc">Google AI Studio</text>
-      <text x="10" y="92" font-family="sans-serif" font-size="9" fill="#4ade80">• $0 cost to user</text>
+      <text x="10" y="22" font-family="monospace" font-size="10" font-weight="bold" fill="#38bdf8">GitHub Pages CDN</text>
+      <text x="10" y="42" font-family="sans-serif" font-size="9" fill="#94a3b8">• Static gh-pages branch</text>
+      <text x="10" y="58" font-family="sans-serif" font-size="9" fill="#94a3b8">• GitHub Releases CDN</text>
+      <text x="10" y="74" font-family="sans-serif" font-size="9" fill="#f8fafc">znep/znep-link-cleaner</text>
+      <text x="10" y="92" font-family="sans-serif" font-size="9" fill="#4ade80">• Zero local server needed</text>
     </g>
 
     <g transform="translate(12, 185)">
       <rect width="166" height="120" rx="8" fill="#0b1120" stroke="#1e293b"/>
-      <text x="10" y="22" font-family="monospace" font-size="10" font-weight="bold" fill="#38bdf8">Artifacts &amp; Git</text>
-      <text x="10" y="42" font-family="sans-serif" font-size="9" fill="#94a3b8">• ZnepLinkCleaner.apk</text>
+      <text x="10" y="22" font-family="monospace" font-size="10" font-weight="bold" fill="#38bdf8">Releases &amp; Git</text>
+      <text x="10" y="42" font-family="sans-serif" font-size="9" fill="#94a3b8">• ZnepLinkCleaner-v*.apk</text>
       <text x="10" y="58" font-family="sans-serif" font-size="9" fill="#94a3b8">• ZnepLinkCleaner.bundle</text>
       <text x="10" y="74" font-family="sans-serif" font-size="9" fill="#94a3b8">• Full .git &amp; Prompts</text>
       <text x="10" y="90" font-family="sans-serif" font-size="9" fill="#94a3b8">• HTML repo browser</text>
@@ -183,12 +183,12 @@
 
     <g transform="translate(12, 320)">
       <rect width="166" height="175" rx="8" fill="#0b1120" stroke="#1e293b"/>
-      <text x="10" y="22" font-family="monospace" font-size="10" font-weight="bold" fill="#38bdf8">Domain &amp; Access</text>
+      <text x="10" y="22" font-family="monospace" font-size="10" font-weight="bold" fill="#38bdf8">Domain &amp; Sync</text>
       <text x="10" y="44" font-family="monospace" font-size="8" fill="#4ade80">linkcleaner.znep.com</text>
       <text x="10" y="64" font-family="monospace" font-size="8" fill="#cbd5e1">com.znep.linkcleaner</text>
-      <text x="10" y="88" font-family="sans-serif" font-size="9" fill="#94a3b8">24/7 Public Watchdog:</text>
-      <text x="10" y="106" font-family="sans-serif" font-size="8" fill="#4ade80">Nginx Lua Auth Bypassed</text>
-      <text x="10" y="122" font-family="sans-serif" font-size="8" fill="#4ade80">Persistent Port 3000</text>
+      <text x="10" y="88" font-family="sans-serif" font-size="9" fill="#94a3b8">On-Demand Git Sync:</text>
+      <text x="10" y="106" font-family="sans-serif" font-size="8" fill="#4ade80">Direct main + tags push</text>
+      <text x="10" y="122" font-family="sans-serif" font-size="8" fill="#4ade80">Automated Pages &amp; Releases</text>
       <text x="10" y="142" font-family="sans-serif" font-size="8" fill="#38bdf8">Vibe-Coded PoC</text>
     </g>
   </g>

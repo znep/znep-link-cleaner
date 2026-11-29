@@ -1,0 +1,187 @@
+name: ZnepLinkCleaner Release & GitHub Pages
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+    inputs:
+      force_rebuild_release:
+        description: "Force rebuild and re-upload APK, Git bundle, and source zips for the current version"
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+concurrency:
+  group: "zlc-release-and-pages"
+  cancel-in-progress: false
+
+jobs:
+  release:
+    name: Auto-Tag, Build Versioned APK & Publish Release
+    runs-on: ubuntu-latest
+    outputs:
+      tag_name: ${{ steps.meta.outputs.tag_name }}
+      version: ${{ steps.meta.outputs.version }}
+    steps:
+      - name: Checkout full Git history
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          fetch-tags: true
+
+      - name: Extract release metadata from Gradle & ReleaseNotes.kt
+        id: meta
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          python3 scripts/sync_github.py --extract-release-meta --notes-out /tmp/release_notes.md > /tmp/release_meta.json
+          cat /tmp/release_meta.json
+
+          VERSION=$(python3 -c "import json; print(json.load(open('/tmp/release_meta.json'))['version'])")
+          TAG_NAME=$(python3 -c "import json; print(json.load(open('/tmp/release_meta.json'))['tag_name'])")
+          TITLE=$(python3 -c "import json; print(json.load(open('/tmp/release_meta.json'))['subject'])")
+
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "tag_name=$TAG_NAME" >> "$GITHUB_OUTPUT"
+          echo "title=$TITLE" >> "$GITHUB_OUTPUT"
+
+          if git rev-parse -q --verify "refs/tags/$TAG_NAME" >/dev/null; then
+            echo "tag_exists=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "tag_exists=false" >> "$GITHUB_OUTPUT"
+          fi
+
+          VERSIONED_APK="ZnepLinkCleaner-${TAG_NAME}.apk"
+          HAS_RELEASE_APK="false"
+          if gh release view "$TAG_NAME" --json assets -q ".assets[].name" 2>/dev/null | grep -qx "$VERSIONED_APK"; then
+            HAS_RELEASE_APK="true"
+          fi
+          echo "has_release_apk=$HAS_RELEASE_APK" >> "$GITHUB_OUTPUT"
+
+          if [ "${{ inputs.force_rebuild_release }}" = "true" ] || [ "$HAS_RELEASE_APK" != "true" ]; then
+            echo "should_build=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "should_build=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Create and push annotated release tag if missing
+        if: steps.meta.outputs.tag_exists != 'true'
+        run: |
+          git config user.name "Marc Slemko"
+          git config user.email "marcs@znep.com"
+          TAG_NAME="${{ steps.meta.outputs.tag_name }}"
+          TITLE="${{ steps.meta.outputs.title }}"
+          {
+            echo "Release ${TITLE}"
+            echo ""
+            cat /tmp/release_notes.md
+          } > /tmp/tag_message.txt
+          git tag -a "$TAG_NAME" -F /tmp/tag_message.txt
+          git push origin "refs/tags/$TAG_NAME"
+
+      - name: Set up JDK 21
+        if: steps.meta.outputs.should_build == 'true'
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Set up Gradle
+        if: steps.meta.outputs.should_build == 'true'
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Decode debug keystore & compile Android APK
+        if: steps.meta.outputs.should_build == 'true'
+        run: |
+          if [ -f debug.keystore.base64 ] && [ ! -f debug.keystore ]; then
+            base64 -d debug.keystore.base64 > debug.keystore
+          fi
+          SDK_MANAGER="${ANDROID_HOME:-$ANDROID_SDK_ROOT}/cmdline-tools/latest/bin/sdkmanager"
+          if [ -x "$SDK_MANAGER" ]; then
+            yes | "$SDK_MANAGER" --licenses >/dev/null 2>&1 || true
+          fi
+          chmod +x gradlew
+          ./gradlew :app:assembleDebug --no-daemon
+
+      - name: Package versioned APK, Git bundle & source archives
+        if: steps.meta.outputs.should_build == 'true'
+        run: |
+          TAG_NAME="${{ steps.meta.outputs.tag_name }}"
+          mkdir -p release_dist
+          cp app/build/outputs/apk/debug/app-debug.apk "release_dist/ZnepLinkCleaner-${TAG_NAME}.apk"
+          cp app/build/outputs/apk/debug/app-debug.apk "release_dist/ZnepLinkCleaner.apk"
+          git bundle create "release_dist/ZnepLinkCleaner.bundle" --all
+          git archive --format=zip --output="release_dist/ZnepLinkCleaner-${TAG_NAME}-source.zip" "refs/tags/${TAG_NAME}"
+          zip -rq "release_dist/ZnepLinkCleaner-git.zip" .git
+          ls -lh release_dist/
+
+      - name: Create or update GitHub Release with binary assets
+        if: steps.meta.outputs.should_build == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG_NAME="${{ steps.meta.outputs.tag_name }}"
+          TITLE="${{ steps.meta.outputs.title }}"
+          if gh release view "$TAG_NAME" >/dev/null 2>&1; then
+            gh release edit "$TAG_NAME" --title "$TITLE" --notes-file /tmp/release_notes.md --latest
+            gh release upload "$TAG_NAME" \
+              "release_dist/ZnepLinkCleaner-${TAG_NAME}.apk" \
+              "release_dist/ZnepLinkCleaner.apk" \
+              "release_dist/ZnepLinkCleaner.bundle" \
+              "release_dist/ZnepLinkCleaner-git.zip" \
+              "release_dist/ZnepLinkCleaner-${TAG_NAME}-source.zip" \
+              --clobber
+          else
+            gh release create "$TAG_NAME" \
+              "release_dist/ZnepLinkCleaner-${TAG_NAME}.apk" \
+              "release_dist/ZnepLinkCleaner.apk" \
+              "release_dist/ZnepLinkCleaner.bundle" \
+              "release_dist/ZnepLinkCleaner-git.zip" \
+              "release_dist/ZnepLinkCleaner-${TAG_NAME}-source.zip" \
+              --title "$TITLE" \
+              --notes-file /tmp/release_notes.md \
+              --latest
+          fi
+
+  deploy-pages:
+    name: Refresh Commit Explorer & Deploy GitHub Pages
+    needs: release
+    if: always() && (needs.release.result == 'success' || needs.release.result == 'skipped')
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout full Git history with latest tags
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          fetch-tags: true
+
+      - name: Regenerate live git_commits.json for Commit Explorer
+        run: |
+          python3 scripts/sync_github.py --export-commits-only
+
+      - name: Prepare static GitHub Pages directory
+        run: |
+          mkdir -p _site
+          cp -r download_portal/. _site/
+          rm -f _site/*.apk _site/*.bundle _site/*.zip
+
+      - name: Setup Pages
+        uses: actions/configure-pages@v5
+
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: "_site"
+
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4

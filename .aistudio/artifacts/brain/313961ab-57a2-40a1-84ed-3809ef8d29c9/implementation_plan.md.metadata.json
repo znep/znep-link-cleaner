@@ -1,6 +1,0 @@
-{
-  "summary": "Implementation plan for expanding ZnepLinkCleaner's presence in Android text selection and link menus (`Zlc` short action label, `text/*` MIME coverage, `ACTION_VIEW` HTTP/HTTPS Smart Selection link handler, and partial-selection `https` guard with Toast feedback).",
-  "updatedAt": "2026-11-03T20:40:40.622783847Z",
-  "requestFeedback": true,
-  "userFacing": true
-}

@@ -9,9 +9,9 @@ package com.example.model
  *    - Keep all historical releases (v1.0.0 through latest) intact in both this file AND `/download_portal/index.html`.
  * 2. VIBE-CODED PROOF OF CONCEPT MESSAGING: Always preserve clear messaging in the app UI and on the
  *    web portal (`linkcleaner.znep.com`) that ZnepLinkCleaner is a "Vibe-Coded Proof of Concept".
- * 3. PUBLIC WEB PORTAL AVAILABILITY: Always ensure `/app/applet/server.py` is running on port 3000 and
- *    Nginx auth bypass (`do return end` in `/etc/nginx/user_auth_verification.lua`) is active so the
- *    website never returns 403 Forbidden.
+ * 3. GITHUB PAGES & VERSIONED APK DOWNLOADS: The public web portal (`linkcleaner.znep.com`) and versioned
+ *    GitHub Releases (`ZnepLinkCleaner-v<version>.apk`, bundle, and source zips) are built and published
+ *    automatically by `.github/workflows/release-and-pages.yml` on push to `main` (no local web server or container PAT).
  * 4. LINKED GITHUB & PUBLISHED GIT REPO PARITY: Always keep `README.md`, `CHANGELOG.md`, `download_portal/repo.html`,
  *    annotated Git tags, `ZnepLinkCleaner.bundle`, and `ZnepLinkCleaner-git.zip` in 100% sync with [ReleaseHistory.RELEASES]
  *    so both the linked GitHub repository and the web portal's published repo include all prompts and changes for every release.

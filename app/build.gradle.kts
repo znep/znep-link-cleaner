@@ -153,36 +153,5 @@ dependencies {
   "ksp"(libs.moshi.kotlin.codegen)
 }
 
-// Execution-phase task that ensures the public web portal (linkcleaner.znep.com)
-// Nginx auth-bypass and background watchdog daemon are started on debug container cold-boots.
-// Scoped strictly to debug builds so release/AAB builds for Play publishing remain hermetic.
-abstract class EnsurePortalDaemonTask : DefaultTask() {
-  @get:Input
-  abstract val serverScriptPath: Property<String>
-
-  @TaskAction
-  fun run() {
-    try {
-      val scriptFile = File(serverScriptPath.get())
-      if (scriptFile.exists()) {
-        ProcessBuilder("python3", scriptFile.absolutePath, "--ensure-daemon")
-          .directory(scriptFile.parentFile)
-          .redirectInput(ProcessBuilder.Redirect.from(File("/dev/null")))
-          .redirectOutput(ProcessBuilder.Redirect.DISCARD)
-          .redirectError(ProcessBuilder.Redirect.DISCARD)
-          .start()
-      }
-    } catch (_: Throwable) {}
-  }
-}
-
-val ensurePortalDaemon = tasks.register<EnsurePortalDaemonTask>("ensurePortalDaemon") {
-  serverScriptPath.set(rootProject.file("server.py").absolutePath)
-  outputs.upToDateWhen { false }
-}
-
-tasks.matching { it.name == "preDebugBuild" }.configureEach {
-  dependsOn(ensurePortalDaemon)
-}
 
 
