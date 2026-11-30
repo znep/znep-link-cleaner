@@ -87,6 +87,10 @@ fun MainScreen(viewModel: MainViewModel) {
     val strictMode by viewModel.strictMode.collectAsStateWithLifecycle()
     val enableFacebookWebView by viewModel.enableFacebookWebViewExpansion.collectAsStateWithLifecycle()
     val offlineOnlyMode by viewModel.offlineOnlyMode.collectAsStateWithLifecycle()
+    val networkTraceEntries by viewModel.networkTraceEntries.collectAsStateWithLifecycle()
+    val condensedNetworkTrace = remember(networkTraceEntries) {
+        viewModel.buildCondensedNetworkTrace()
+    }
 
     // Handle ViewModel events
     LaunchedEffect(Unit) {
@@ -200,7 +204,9 @@ fun MainScreen(viewModel: MainViewModel) {
                         onExpandShortlinkNow = { viewModel.expandCurrentLinkNow() },
                         onSearchArchives = { viewModel.searchArchivesForCurrentLink() },
                         onCopyArchiveBundle = { viewModel.copyArchiveBundle(it) },
-                        onShareArchiveBundle = { viewModel.shareArchiveBundle(context, it) }
+                        onShareArchiveBundle = { viewModel.shareArchiveBundle(context, it) },
+                        onCopyCheckDetails = { viewModel.copyArchiveCheckDetails(it) },
+                        onCopyFullTrace = { viewModel.copyCondensedNetworkTrace() }
                     )
                 }
                 MainTab.HISTORY -> {
@@ -221,6 +227,8 @@ fun MainScreen(viewModel: MainViewModel) {
                         strictMode = strictMode,
                         enableFacebookWebView = enableFacebookWebView,
                         offlineOnlyMode = offlineOnlyMode,
+                        networkTraceCount = networkTraceEntries.size,
+                        condensedNetworkTrace = condensedNetworkTrace,
                         onAutoCopyChanged = { viewModel.setAutoCopy(it) },
                         onAutoCloseChanged = { viewModel.setAutoClose(it) },
                         onKeepAmazonChanged = { viewModel.setKeepAmazon(it) },
@@ -229,7 +237,11 @@ fun MainScreen(viewModel: MainViewModel) {
                         onOfflineOnlyModeChanged = { viewModel.setOfflineOnlyMode(it) },
                         onPracticeShare = {
                             viewModel.shareLink(context, "https://example.com/share-target-test?utm_source=android_sharesheet&fbclid=practice123")
-                        }
+                        },
+                        onCopyNetworkTrace = { viewModel.copyCondensedNetworkTrace() },
+                        onShareNetworkTrace = { viewModel.shareCondensedNetworkTrace(context) },
+                        onSaveNetworkTraceUri = { uri -> viewModel.saveCondensedNetworkTraceToUri(context, uri) },
+                        onClearNetworkTrace = { viewModel.clearNetworkTrace() }
                     )
                 }
             }

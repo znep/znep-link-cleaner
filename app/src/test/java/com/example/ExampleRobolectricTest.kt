@@ -544,10 +544,120 @@ class ExampleRobolectricTest {
     }
 
     @Test
+    fun `strip nytimes smtyp tracking param while preserving unlocked gift article token`() {
+        val nytReported = "https://www.nytimes.com/2026/11/29/world/africa/trump-south-africa-refugees.html?smtyp=cur"
+        val cleaned = LinkCleaner.cleanText(nytReported)
+        assertEquals(
+            "https://www.nytimes.com/2026/11/29/world/africa/trump-south-africa-refugees.html",
+            cleaned.cleanedUrl
+        )
+        assertTrue(cleaned.strippedParams.any { it.key == "smtyp" })
+        assertFalse(cleaned.isUnchanged)
+
+        val nytGift = "https://www.nytimes.com/2026/11/29/world/africa/trump-south-africa-refugees.html?unlocked_article_code=1.ABC.xyz&smid=url-share&smtyp=cur&smprod=nytcore-android&emc=edit_nn"
+        val cleanedGift = LinkCleaner.cleanText(nytGift)
+        assertEquals(
+            "https://www.nytimes.com/2026/11/29/world/africa/trump-south-africa-refugees.html?unlocked_article_code=1.ABC.xyz",
+            cleanedGift.cleanedUrl
+        )
+        assertTrue(cleanedGift.strippedParams.any { it.key == "smtyp" })
+        assertTrue(cleanedGift.strippedParams.any { it.key == "smprod" })
+        assertTrue(cleanedGift.strippedParams.any { it.key == "emc" })
+    }
+
+    @Test
+    fun `build canonical query-stripped fallback for archive lookups while preserving content query keys`() {
+        assertEquals(
+            "https://www.nytimes.com/2026/11/29/world/africa/trump-south-africa-refugees.html",
+            com.example.cleaner.ArchiveLookupEngine.buildQueryStrippedFallback(
+                "https://www.nytimes.com/2026/11/29/world/africa/trump-south-africa-refugees.html?smtyp=cur"
+            )
+        )
+        assertEquals(
+            null,
+            com.example.cleaner.ArchiveLookupEngine.buildQueryStrippedFallback(
+                "https://www.nytimes.com/2026/11/29/world/africa/trump-south-africa-refugees.html"
+            )
+        )
+        assertEquals(
+            null,
+            com.example.cleaner.ArchiveLookupEngine.buildQueryStrippedFallback(
+                "https://www.youtube.com/watch?v=dQw4w9WgXcQ"
+            )
+        )
+        assertEquals(
+            null,
+            com.example.cleaner.ArchiveLookupEngine.buildQueryStrippedFallback(
+                "https://news.example.com/article?id=99812"
+            )
+        )
+    }
+
+    @Test
+    fun `evaluate archive today truncated CSS head and unlocked NYT gateway-content accurately`() {
+        // Large inline CSS head truncated before editorial body -> SNAPSHOT_UNVERIFIED (not false paywall)
+        val cssHeadOnly = "<html><head><title>Refugee Policy Shift</title><style>" +
+            ".a{color:red}".repeat(200) +
+            "</style></head><body><div class='header'>Header</div>"
+        val truncatedEval = com.example.cleaner.ArchiveLookupEngine.evaluateArchivedHtml(
+            html = cssHeadOnly,
+            wasTruncated = true
+        )
+        assertEquals(com.example.model.ArchiveValidationStatus.SNAPSHOT_UNVERIFIED, truncatedEval.status)
+        assertTrue(truncatedEval.detectedFlags.any { it.contains("truncated") })
+
+        // Unlocked NYT archive.today snapshot containing residual gateway-content wrapper + >= 6 editorial <p> paragraphs & >= 380 words
+        val nytParagraph = (1..70).joinToString(" ") { "correspondent" }
+        val unlockedNytHtml = """
+            <html>
+            <head><title>Trump Refugee Policy in South Africa - The New York Times</title></head>
+            <body>
+              <div id="gateway-content"></div>
+              <article>
+                ${(1..7).joinToString("\n") { "<p>$nytParagraph</p>" }}
+              </article>
+            </body>
+            </html>
+        """.trimIndent()
+        val unlockedEval = com.example.cleaner.ArchiveLookupEngine.evaluateArchivedHtml(unlockedNytHtml)
+        assertEquals(com.example.model.ArchiveValidationStatus.VERIFIED_FULL_ARTICLE, unlockedEval.status)
+        assertTrue(unlockedEval.editorialParagraphCount >= 6)
+        assertTrue(unlockedEval.wordCount >= 380)
+    }
+
+    @Test
+    fun `record format and clear condensed network trace entries`() {
+        com.example.cleaner.NetworkTraceRecorder.clear()
+        val e1 = com.example.cleaner.NetworkTraceRecorder.record(
+            category = "ARCHIVE:ARCHIVE_TODAY",
+            method = "GET",
+            url = "https://archive.today/newest/https://www.nytimes.com/2026/11/29/world/africa/trump-south-africa-refugees.html",
+            statusCode = 302,
+            durationMs = 142,
+            locationHeader = "https://archive.ph/XyZ99",
+            note = "hop 1"
+        )
+        assertEquals(1, com.example.cleaner.NetworkTraceRecorder.snapshot().size)
+        assertEquals("ARCHIVE:ARCHIVE_TODAY", e1.category)
+
+        val exported = com.example.cleaner.NetworkTraceRecorder.exportCondensedText(
+            appVersion = "27.0",
+            buildNumber = 27
+        )
+        assertTrue(exported.contains("ZnepLinkCleaner v27.0 (Build 27)"))
+        assertTrue(exported.contains("ARCHIVE:ARCHIVE_TODAY"))
+        assertTrue(exported.contains("-> HTTP 302"))
+        assertTrue(exported.contains("loc=https://archive.ph/XyZ99"))
+
+        com.example.cleaner.NetworkTraceRecorder.clear()
+        assertEquals(0, com.example.cleaner.NetworkTraceRecorder.snapshot().size)
+    }
+
+    @Test
     fun `verify full release notes history completeness and prompts`() {
         val releases = com.example.model.ReleaseHistory.RELEASES
-        assertEquals(26, releases.size)
-        assertEquals("26.0", releases.first().version)
+        assertEquals(27, releases.size)
+        assertEquals("27.0", releases.first().version)
         assertEquals("1.0.0", releases.last().version)
         assertEquals("https://github.com/znep/znep-link-cleaner", com.example.model.ReleaseHistory.GITHUB_REPO_URL)
         assertTrue(releases.all { it.highlights.isNotEmpty() })

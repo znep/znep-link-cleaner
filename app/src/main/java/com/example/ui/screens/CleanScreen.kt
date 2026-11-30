@@ -85,6 +85,8 @@ fun CleanScreen(
     onSearchArchives: () -> Unit = {},
     onCopyArchiveBundle: (ArchiveCandidate) -> Unit = {},
     onShareArchiveBundle: (ArchiveCandidate) -> Unit = {},
+    onCopyCheckDetails: (ArchiveCandidate) -> Unit = {},
+    onCopyFullTrace: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -430,7 +432,9 @@ fun CleanScreen(
                 showArchiveSection = UrlSecurityValidator.isSafeHttpUrl(cleanResult.cleanedUrl),
                 onSearchArchives = onSearchArchives,
                 onCopyArchiveBundle = onCopyArchiveBundle,
-                onShareArchiveBundle = onShareArchiveBundle
+                onShareArchiveBundle = onShareArchiveBundle,
+                onCopyCheckDetails = onCopyCheckDetails,
+                onCopyFullTrace = onCopyFullTrace
             )
         }
 

@@ -303,7 +303,8 @@ object FacebookWebViewExpander {
             )
         }
 
-        return withTimeoutOrNull(timeoutMs) {
+        val startMs = System.currentTimeMillis()
+        val outcome = withTimeoutOrNull(timeoutMs) {
             withContext(Dispatchers.Main) {
                 suspendCancellableCoroutine { continuation ->
                     var isFinished = false
@@ -530,6 +531,29 @@ object FacebookWebViewExpander {
                 }
             }
         } ?: Result.failure(Exception("Facebook expansion timed out or hit authentication wall."))
+
+        val durationMs = System.currentTimeMillis() - startMs
+        if (outcome.isSuccess) {
+            NetworkTraceRecorder.record(
+                category = "WEBVIEW",
+                method = "WEBVIEW",
+                url = url,
+                statusCode = 200,
+                durationMs = durationMs,
+                locationHeader = outcome.getOrNull(),
+                note = "facebook permalink resolved"
+            )
+        } else {
+            val err = outcome.exceptionOrNull()
+            NetworkTraceRecorder.record(
+                category = "WEBVIEW",
+                method = "WEBVIEW",
+                url = url,
+                durationMs = durationMs,
+                note = "failed: ${err?.javaClass?.simpleName}: ${err?.message}"
+            )
+        }
+        return outcome
     }
 
     /**

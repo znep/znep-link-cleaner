@@ -202,7 +202,14 @@ object LinkCleaner {
 
         // Publisher / News Share Telemetry
         "smid" to ("Publisher Telemetry" to "New York Times / news social share tracking identifier"),
+        "smtyp" to ("Publisher Telemetry" to "New York Times social media share type tracking token (e.g. cur)"),
+        "smprod" to ("Publisher Telemetry" to "New York Times share client product telemetry token"),
         "shareType" to ("Publisher Telemetry" to "Financial Times / publisher share variant tracking token"),
+        "emc" to ("Publisher Telemetry" to "Publisher email marketing campaign tracking token"),
+        "campaign_id" to ("Publisher Telemetry" to "Publisher newsletter / push campaign identifier"),
+        "instance_id" to ("Publisher Telemetry" to "Publisher newsletter dispatch instance identifier"),
+        "segment_id" to ("Publisher Telemetry" to "Publisher audience segment tracking identifier"),
+        "regi_id" to ("Publisher Telemetry" to "New York Times registered user telemetry identifier"),
 
         // Canonical / AMP parameters
         "amp" to ("AMP Canonicalizer" to "Accelerated Mobile Pages wrapper parameter"),
@@ -776,6 +783,20 @@ object LinkCleaner {
             if (paramName == "trackingid" || paramName == "refid" || paramName == "midtoken" ||
                 paramName == "trk" || paramName == "trkinfo" || paramName == "li_fat_id" ||
                 paramName == "lipi" || paramName == "licu"
+            ) {
+                return true
+            }
+        }
+
+        // New York Times share & navigation telemetry (explicitly preserves unlocked_article_code gift links)
+        if (host.contains("nytimes.com")) {
+            if (paramName == "unlocked_article_code") {
+                return false
+            }
+            if (paramName == "smtyp" || paramName == "smprod" || paramName == "smid" ||
+                paramName == "ugrp" || paramName == "te" || paramName == "nl" ||
+                paramName == "module" || paramName == "pgtype" || paramName == "action" ||
+                paramName == "region" || paramName == "variant" || paramName == "user_id"
             ) {
                 return true
             }
