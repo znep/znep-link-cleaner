@@ -21,6 +21,7 @@ import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.Archive
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Share
@@ -33,6 +34,10 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -40,6 +45,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -53,12 +59,10 @@ import com.example.model.ArchiveValidationStatus
 /**
  * Inline archive recovery content embedded directly inside the unified [CleanResultCard].
  *
- * - When the link is unrestricted and no archive lookup is active, renders a compact single-row
- *   manual trigger (`[+] CHECK WEB ARCHIVES`).
- * - When paywalled/region-locked or when an archive search is running/completed, renders the
- *   compact evidence strip, detected title preview, tap-to-search CTA, trust-ordered actionable
- *   candidates, a dedicated muted footer for confirmed paywalled snapshots (`Paywalled Snapshot`),
- *   and a separate muted footer for unavailable/unarchived providers.
+ * Displays trust-ordered actionable archive cards, a dedicated muted footer for confirmed
+ * paywalled snapshots, and individual per-provider rows for unavailable/not-archived providers.
+ * Every archive site shows its own specific status rendered as a clickable link that opens
+ * [ArchiveCheckDetailsDialog] with the exact Stage 1/Stage 2 diagnostics and HTTP trace steps.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -71,14 +75,28 @@ fun InlineArchiveRecoveryContent(
     onCopyArchiveBundle: (ArchiveCandidate) -> Unit,
     onShareArchiveBundle: (ArchiveCandidate) -> Unit,
     onOpenArchive: (String) -> Unit,
+    onCopyCheckDetails: (ArchiveCandidate) -> Unit = {},
+    onCopyFullTrace: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val isRestricted = accessAssessment?.isRestricted == true
     val isActiveSearch = archiveLookupState !is ArchiveLookupState.Idle
     val showExpandedInline = isRestricted || isActiveSearch
 
+    var inspectedCandidate by remember { mutableStateOf<ArchiveCandidate?>(null) }
+
     val amberBorder = Color(0xFFF59E0B)
     val amberText = Color(0xFFFDE68A)
+
+    inspectedCandidate?.let { selected ->
+        ArchiveCheckDetailsDialog(
+            candidate = selected,
+            onDismiss = { inspectedCandidate = null },
+            onCopyCheckDetails = onCopyCheckDetails,
+            onCopyFullTrace = onCopyFullTrace,
+            onOpenArchive = onOpenArchive
+        )
+    }
 
     if (!showExpandedInline) {
         // Subtle single-row manual fallback inside the bottom of the unified result card
@@ -133,7 +151,7 @@ fun InlineArchiveRecoveryContent(
             .testTag("archive_recovery_card"),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        // Compact evidence chips + subtle live-probe spinner (the primary restriction pill lives in the unified top HUD)
+        // Compact evidence chips + subtle live-probe spinner
         val signals = accessAssessment?.signals.orEmpty()
         if (signals.isNotEmpty() || accessAssessment?.isChecking == true) {
             Row(
@@ -273,11 +291,11 @@ fun InlineArchiveRecoveryContent(
                         text = if (archiveLookupState is ArchiveLookupState.Searching) {
                             "ARCHIVES BY TRUST · VALIDATING..."
                         } else {
-                            "ARCHIVES BY TRUST"
+                            "ARCHIVES BY TRUST · TAP STATUS FOR DETAILS"
                         },
                         style = MaterialTheme.typography.labelSmall.copy(
                             fontFamily = FontFamily.Monospace,
-                            fontSize = 10.sp
+                            fontSize = 9.5.sp
                         ),
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.primary
@@ -321,9 +339,9 @@ fun InlineArchiveRecoveryContent(
                     ) {
                         Text(
                             text = if (paywalledSnapshots.isNotEmpty()) {
-                                "No readable full-article copy was confirmed. Captured snapshots below appear to still be behind a paywall."
+                                "No readable full-article copy was confirmed. Tap any site's status link below to inspect check details."
                             } else {
-                                "No archived snapshots were confirmed across the 4 providers. You can still try a direct lookup below."
+                                "No archived snapshots were confirmed across the 4 providers. Tap any site's status link below to inspect check details."
                             },
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -346,13 +364,14 @@ fun InlineArchiveRecoveryContent(
                     ArchiveCandidateCard(
                         candidate = candidate,
                         isBundleCopied = copiedTextState == expectedBundle,
+                        onInspectStatus = { inspectedCandidate = candidate },
                         onCopyBundle = { onCopyArchiveBundle(candidate) },
                         onShareBundle = { onShareArchiveBundle(candidate) },
                         onOpen = { onOpenArchive(candidate.archiveUrl) }
                     )
                 }
 
-                // Demoted Muted Footer: Confirmed Paywalled Snapshots (explicitly separated from actionable cards)
+                // Demoted Muted Footer: Confirmed Paywalled Snapshots with clickable per-provider status link
                 if (paywalledSnapshots.isNotEmpty()) {
                     Surface(
                         modifier = Modifier
@@ -364,7 +383,7 @@ fun InlineArchiveRecoveryContent(
                     ) {
                         Column(
                             modifier = Modifier.padding(10.dp),
-                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             Text(
                                 text = "[ ✕ PAYWALLED SNAPSHOT ]",
@@ -376,43 +395,125 @@ fun InlineArchiveRecoveryContent(
                                 color = amberText.copy(alpha = 0.9f)
                             )
                             for (snap in paywalledSnapshots) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Column(modifier = Modifier.weight(1f)) {
+                                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
                                         val datePart = snap.capturedAtDisplay?.let { " · $it" }.orEmpty()
                                         Text(
                                             text = "#${snap.provider.trustRank} ${snap.provider.displayName}$datePart",
                                             style = MaterialTheme.typography.labelSmall.copy(
                                                 fontFamily = FontFamily.Monospace,
-                                                fontSize = 10.sp
+                                                fontSize = 10.5.sp
+                                            ),
+                                            fontWeight = FontWeight.Bold,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                        if (snap.archiveUrl.isNotBlank()) {
+                                            Surface(
+                                                onClick = { onOpenArchive(snap.archiveUrl) },
+                                                modifier = Modifier
+                                                    .heightIn(min = 34.dp)
+                                                    .testTag("inspect_paywalled_snapshot_${snap.provider.name.lowercase()}"),
+                                                shape = RoundedCornerShape(6.dp),
+                                                color = MaterialTheme.colorScheme.surface,
+                                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.35f))
+                                            ) {
+                                                Text(
+                                                    text = "Open ↗",
+                                                    style = MaterialTheme.typography.labelSmall.copy(
+                                                        fontFamily = FontFamily.Monospace,
+                                                        fontSize = 10.sp
+                                                    ),
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp)
+                                                )
+                                            }
+                                        }
+                                    }
+
+                                    // Specific clickable status link for this paywalled provider
+                                    ArchiveStatusDetailsLink(
+                                        label = snap.displayShortStatus,
+                                        accentColor = amberText,
+                                        borderColor = amberBorder.copy(alpha = 0.65f),
+                                        backgroundColor = Color(0xFF2B1C06),
+                                        onClick = { inspectedCandidate = snap },
+                                        testTag = "archive_status_link_${snap.provider.name.lowercase()}"
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // Individual Per-Provider Status Rows for NOT_ARCHIVED / ERROR providers
+                if (unavailable.isNotEmpty()) {
+                    Surface(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("unavailable_archives_footer"),
+                        shape = RoundedCornerShape(10.dp),
+                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.25f))
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(10.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Text(
+                                text = "[ ✕ NOT ARCHIVED / UNAVAILABLE ]",
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    fontFamily = FontFamily.Monospace,
+                                    fontSize = 10.sp
+                                ),
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+
+                            for (item in unavailable) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Column(
+                                        modifier = Modifier.weight(1f),
+                                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                                    ) {
+                                        Text(
+                                            text = "#${item.provider.trustRank} ${item.provider.displayName}",
+                                            style = MaterialTheme.typography.labelSmall.copy(
+                                                fontFamily = FontFamily.Monospace,
+                                                fontSize = 10.5.sp
                                             ),
                                             fontWeight = FontWeight.Bold,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant
                                         )
-                                        Text(
-                                            text = snap.statusDetail.ifBlank { "Archived copy is still behind a paywall" },
-                                            style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp),
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f),
-                                            maxLines = 2,
-                                            overflow = TextOverflow.Ellipsis
+                                        ArchiveStatusDetailsLink(
+                                            label = item.displayShortStatus,
+                                            accentColor = MaterialTheme.colorScheme.primary,
+                                            borderColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.45f),
+                                            backgroundColor = MaterialTheme.colorScheme.surface,
+                                            onClick = { inspectedCandidate = item },
+                                            testTag = "archive_status_link_${item.provider.name.lowercase()}"
                                         )
                                     }
-                                    if (snap.archiveUrl.isNotBlank()) {
+
+                                    if (item.isDirectLookupFallback && item.archiveUrl.isNotBlank()) {
                                         Spacer(modifier = Modifier.width(8.dp))
                                         Surface(
-                                            onClick = { onOpenArchive(snap.archiveUrl) },
-                                            modifier = Modifier
-                                                .heightIn(min = 36.dp)
-                                                .testTag("inspect_paywalled_snapshot_${snap.provider.name.lowercase()}"),
+                                            onClick = { onOpenArchive(item.archiveUrl) },
+                                            modifier = Modifier.heightIn(min = 36.dp),
                                             shape = RoundedCornerShape(6.dp),
                                             color = MaterialTheme.colorScheme.surface,
                                             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.35f))
                                         ) {
                                             Text(
-                                                text = "Inspect ↗",
+                                                text = "Search ↗",
                                                 style = MaterialTheme.typography.labelSmall.copy(
                                                     fontFamily = FontFamily.Monospace,
                                                     fontSize = 10.sp
@@ -427,64 +528,52 @@ fun InlineArchiveRecoveryContent(
                         }
                     }
                 }
-
-                // Compact muted footer for NOT_ARCHIVED / ERROR providers
-                if (unavailable.isNotEmpty()) {
-                    Surface(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("unavailable_archives_footer"),
-                        shape = RoundedCornerShape(10.dp),
-                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.25f))
-                    ) {
-                        Column(
-                            modifier = Modifier.padding(10.dp),
-                            verticalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            val names = unavailable.joinToString(", ") {
-                                "#${it.provider.trustRank} ${it.provider.displayName}"
-                            }
-                            Text(
-                                text = "[ ✕ NOT ARCHIVED / UNAVAILABLE ] $names",
-                                style = MaterialTheme.typography.labelSmall.copy(
-                                    fontFamily = FontFamily.Monospace,
-                                    fontSize = 10.sp
-                                ),
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                            val directFallbacks = unavailable.filter {
-                                it.isDirectLookupFallback && it.archiveUrl.isNotBlank()
-                            }
-                            if (directFallbacks.isNotEmpty()) {
-                                FlowRow(
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                    verticalArrangement = Arrangement.spacedBy(6.dp)
-                                ) {
-                                    for (fallback in directFallbacks) {
-                                        Surface(
-                                            onClick = { onOpenArchive(fallback.archiveUrl) },
-                                            shape = RoundedCornerShape(6.dp),
-                                            color = MaterialTheme.colorScheme.surface,
-                                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.35f))
-                                        ) {
-                                            Text(
-                                                text = "Search ${fallback.provider.displayName} ↗",
-                                                style = MaterialTheme.typography.labelSmall.copy(
-                                                    fontFamily = FontFamily.Monospace,
-                                                    fontSize = 10.sp
-                                                ),
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp)
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
             }
+        }
+    }
+}
+
+@Composable
+private fun ArchiveStatusDetailsLink(
+    label: String,
+    accentColor: Color,
+    borderColor: Color,
+    backgroundColor: Color,
+    onClick: () -> Unit,
+    testTag: String
+) {
+    Surface(
+        onClick = onClick,
+        modifier = Modifier
+            .heightIn(min = 34.dp)
+            .testTag(testTag),
+        shape = RoundedCornerShape(6.dp),
+        color = backgroundColor,
+        border = BorderStroke(1.dp, borderColor)
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall.copy(
+                    fontFamily = FontFamily.Monospace,
+                    fontSize = 10.sp,
+                    textDecoration = TextDecoration.Underline
+                ),
+                fontWeight = FontWeight.Bold,
+                color = accentColor,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Spacer(modifier = Modifier.width(5.dp))
+            Icon(
+                imageVector = Icons.Default.Info,
+                contentDescription = "Show check details",
+                tint = accentColor,
+                modifier = Modifier.size(13.dp)
+            )
         }
     }
 }
@@ -493,6 +582,7 @@ fun InlineArchiveRecoveryContent(
 private fun ArchiveCandidateCard(
     candidate: ArchiveCandidate,
     isBundleCopied: Boolean,
+    onInspectStatus: () -> Unit,
     onCopyBundle: () -> Unit,
     onShareBundle: () -> Unit,
     onOpen: () -> Unit
@@ -507,18 +597,18 @@ private fun ArchiveCandidateCard(
 
     val (badgeLabel, badgeBg, badgeBorder, badgeText) = when (candidate.validationStatus) {
         ArchiveValidationStatus.VERIFIED_FULL_ARTICLE ->
-            Quad("[ ✓ VERIFIED FULL ARTICLE ]", emeraldBg, emeraldBorder, emeraldText)
+            Quad("[ ✓ ${candidate.displayShortStatus} ]", emeraldBg, emeraldBorder, emeraldText)
         ArchiveValidationStatus.SNAPSHOT_PARTIAL_OR_PAYWALLED ->
-            Quad("[ ✕ PAYWALLED SNAPSHOT ]", amberBg, amberBorder, amberText)
+            Quad("[ ✕ ${candidate.displayShortStatus} ]", amberBg, amberBorder, amberText)
         ArchiveValidationStatus.SNAPSHOT_UNVERIFIED ->
             Quad(
-                "[ ◐ SNAPSHOT · UNVERIFIED ]",
+                "[ ◐ ${candidate.displayShortStatus} ]",
                 MaterialTheme.colorScheme.primaryContainer,
                 MaterialTheme.colorScheme.primary,
                 MaterialTheme.colorScheme.primary
             )
         ArchiveValidationStatus.UNVALIDATED_CAPTCHA_OR_LOOKUP ->
-            Quad("[ ◇ UNVALIDATED · DIRECT LOOKUP ]", amberBg, amberBorder, amberText)
+            Quad("[ ◇ ${candidate.displayShortStatus} ]", amberBg, amberBorder, amberText)
         ArchiveValidationStatus.CHECKING ->
             Quad(
                 "[ CHECKING... ]",
@@ -528,7 +618,7 @@ private fun ArchiveCandidateCard(
             )
         else ->
             Quad(
-                "[ ✕ NOT ARCHIVED ]",
+                "[ ✕ ${candidate.displayShortStatus} ]",
                 MaterialTheme.colorScheme.surfaceVariant,
                 MaterialTheme.colorScheme.outline,
                 MaterialTheme.colorScheme.onSurfaceVariant
@@ -602,21 +692,32 @@ private fun ArchiveCandidateCard(
                 }
             }
 
-            // Validation Status Badge
-            Surface(
-                shape = RoundedCornerShape(6.dp),
-                color = badgeBg,
-                border = BorderStroke(1.dp, badgeBorder.copy(alpha = 0.75f))
-            ) {
-                Text(
-                    text = badgeLabel,
-                    style = MaterialTheme.typography.labelSmall.copy(
-                        fontFamily = FontFamily.Monospace,
-                        fontSize = 10.sp
-                    ),
-                    fontWeight = FontWeight.Bold,
-                    color = badgeText,
-                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
+            // Clickable Validation Status Badge -> Opens ArchiveCheckDetailsDialog
+            if (candidate.validationStatus == ArchiveValidationStatus.CHECKING) {
+                Surface(
+                    shape = RoundedCornerShape(6.dp),
+                    color = badgeBg,
+                    border = BorderStroke(1.dp, badgeBorder.copy(alpha = 0.75f))
+                ) {
+                    Text(
+                        text = badgeLabel,
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontFamily = FontFamily.Monospace,
+                            fontSize = 10.sp
+                        ),
+                        fontWeight = FontWeight.Bold,
+                        color = badgeText,
+                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
+                    )
+                }
+            } else {
+                ArchiveStatusDetailsLink(
+                    label = badgeLabel,
+                    accentColor = badgeText,
+                    borderColor = badgeBorder.copy(alpha = 0.8f),
+                    backgroundColor = badgeBg,
+                    onClick = onInspectStatus,
+                    testTag = "archive_status_link_${candidate.provider.name.lowercase()}"
                 )
             }
 

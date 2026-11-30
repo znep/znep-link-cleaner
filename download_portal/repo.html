@@ -201,7 +201,7 @@
           <h1>ZnepLinkCleaner Git Repository Browser</h1>
           <div style="margin-top: 4px; display: flex; gap: 8px; align-items: center; flex-wrap: wrap;">
             <a href="https://github.com/znep/znep-link-cleaner" target="_blank" rel="noopener" class="badge" style="text-decoration: none;">🐙 github.com/znep/znep-link-cleaner ↗</a>
-            <span class="badge" style="border-color: #22c55e; color: #4ade80;">v26.0 (Build 26)</span>
+            <span class="badge" style="border-color: #22c55e; color: #4ade80;">v27.0 (Build 27)</span>
             <span class="badge" style="border-color: #a855f7; color: #d8b4fe;">Vibe-Coded PoC</span>
             <span style="font-size: 0.8rem; color: var(--text-muted);">com.znep.linkcleaner</span>
           </div>
@@ -219,7 +219,7 @@
       <div class="card" style="border-color: rgba(168, 85, 247, 0.55);">
         <div class="card-title">🐙 Public GitHub Repository</div>
         <p style="font-size: 0.85rem; color: var(--text-muted);">
-          Live public repository at <code>github.com/znep/znep-link-cleaner</code>. Every release (<code>v1.0.0</code> – <code>v26.0</code>) is committed as a separate Git commit and tag containing the triggering user prompt and changelog.
+          Live public repository at <code>github.com/znep/znep-link-cleaner</code>. Every release (<code>v1.0.0</code> – <code>v27.0</code>) is committed as a separate Git commit and tag containing the triggering user prompt and changelog.
         </p>
         <div style="margin-top: 6px; font-family: monospace; font-size: 0.75rem; color: #d8b4fe;">
           git clone https://github.com/znep/znep-link-cleaner.git
@@ -230,7 +230,7 @@
       <div class="card">
         <div class="card-title">Git Bundle (Offline Clone)</div>
         <p style="font-size: 0.85rem; color: var(--text-muted);">
-          Complete Git repository packfile synchronized 1:1 with <code>github.com/znep/znep-link-cleaner</code> (<code>v1.0.0</code> – <code>v26.0</code>), including all 26 separate prompt-annotated commits and tags.
+          Complete Git repository packfile synchronized 1:1 with <code>github.com/znep/znep-link-cleaner</code> (<code>v1.0.0</code> – <code>v27.0</code>), including all 27 separate prompt-annotated commits and tags.
         </p>
         <div style="margin-top: 6px; font-family: monospace; font-size: 0.75rem; color: #38bdf8;">
           git clone ZnepLinkCleaner.bundle zneplinkcleaner
@@ -247,19 +247,35 @@
       </div>
 
       <div class="card">
-        <div class="card-title">Source Tree ZIP (v26.0)</div>
+        <div class="card-title">Source Tree ZIP (v27.0)</div>
         <p style="font-size: 0.85rem; color: var(--text-muted);">
-          Clean v26.0 snapshot of all Kotlin/Compose source files, standing rules (<code>AGENTS.md</code>, <code>CHANGELOG.md</code>), and Gradle build system.
+          Clean v27.0 snapshot of all Kotlin/Compose source files, standing rules (<code>AGENTS.md</code>, <code>CHANGELOG.md</code>), and Gradle build system.
         </p>
-        <a href="https://github.com/znep/znep-link-cleaner/releases/download/v26.0/ZnepLinkCleaner-v26.0-source.zip" download class="btn btn-secondary">⬇ ZnepLinkCleaner-v26.0-source.zip</a>
+        <a href="https://github.com/znep/znep-link-cleaner/releases/download/v27.0/ZnepLinkCleaner-v27.0-source.zip" download class="btn btn-secondary">⬇ ZnepLinkCleaner-v27.0-source.zip</a>
       </div>
     </div>
 
-    <div class="section-header">Synchronized GitHub Release Commits, Prompts &amp; Tags (v1.0.0 – v26.0) — <a href="https://github.com/znep/znep-link-cleaner/commits/main" target="_blank" rel="noopener" style="color: var(--accent);">View on GitHub ↗</a></div>
+    <div class="section-header">Synchronized GitHub Release Commits, Prompts &amp; Tags (v1.0.0 – v27.0) — <a href="https://github.com/znep/znep-link-cleaner/commits/main" target="_blank" rel="noopener" style="color: var(--accent);">View on GitHub ↗</a></div>
 
     <div class="commit-item" style="border-color: rgba(34, 197, 94, 0.5);">
-      <div class="commit-subject"><span class="tag-chip" style="background: rgba(34, 197, 94, 0.2); color: #4ade80; border-color: #22c55e;">tag: v26.0</span>v26.0: Zero-Token GitHub Actions Release &amp; Pages Pipeline, Local Server Retirement &amp; Versioned APK Downloads (v26.0 / Build 26)</div>
+      <div class="commit-subject"><span class="tag-chip" style="background: rgba(34, 197, 94, 0.2); color: #4ade80; border-color: #22c55e;">tag: v27.0</span>v27.0: Archive.today NYT Query Param &amp; Multi-Hop Fix, Clickable Per-Archive Check Details Inspector &amp; Hidden Condensed Network Trace Export</div>
       <div class="commit-meta">Author: Marc Slemko &lt;marcs@znep.com&gt; • Date: November 29, 2026 • Branch: main (HEAD)</div>
+      <div class="prompt-box">
+        <span class="prompt-label">&gt; TRIGGERING USER PROMPT //</span>
+        "This irl https://www.nytimes.com/2026/11/29/world/africa/trump-south-africa-refugees.html?smtyp=cur was available on archive.today but didn't show as available. Maybe the query param? Also, there should be a specific status show for each archive site that is a link to showing the details of the check. That would make debugging easier. Also a way to export a condenser text trace of all network requests and responses hidden away somewhere."
+      </div>
+      <ul class="commit-changes">
+        <li>Fixed Archive.today availability misses on NYT and query-tagged links by stripping <code>smtyp</code>, <code>smprod</code>, <code>emc</code>, <code>campaign_id</code>, <code>instance_id</code>, <code>segment_id</code>, and <code>regi_id</code> (plus <code>nytimes.com</code> share telemetry while preserving <code>unlocked_article_code</code> gift links)</li>
+        <li>Added automatic canonical query-stripped fallback retries across all 4 archive providers whenever an exact URL lookup misses</li>
+        <li>Fixed Archive.today multi-hop cross-mirror redirects, raised Stage 2 HTML read cap to 512 KB, and relaxed soft NYT <code>gateway-content</code> markers when full editorial prose is present</li>
+        <li>Displayed a clickable per-archive status link opening a <strong>Check Details Inspector</strong> dialog with HTTP status, latency, bytes read, paragraph/word counts, flags, and per-provider trace steps</li>
+        <li>Added an ephemeral <code>NetworkTraceRecorder</code> ring buffer (last 200 requests) with a collapsed-by-default <strong>Diagnostics &amp; Network Trace</strong> export panel in the Protection tab (Copy, Share, Save <code>.txt</code>, Clear)</li>
+      </ul>
+    </div>
+
+    <div class="commit-item">
+      <div class="commit-subject"><span class="tag-chip">tag: v26.0</span>v26.0: Zero-Token GitHub Actions Release &amp; Pages Pipeline, Local Server Retirement &amp; Versioned APK Downloads (v26.0 / Build 26)</div>
+      <div class="commit-meta">November 29, 2026 • Build 26 • Repo: <a href="https://github.com/znep/znep-link-cleaner" target="_blank" rel="noopener" style="color: var(--accent);">github.com/znep/znep-link-cleaner</a></div>
       <div class="prompt-box">
         <span class="prompt-label">&gt; TRIGGERING USER PROMPT //</span>
         "Let's do the zero token GitHub actions plan for now. / Now bump the app version so I can ensure it works end to end."

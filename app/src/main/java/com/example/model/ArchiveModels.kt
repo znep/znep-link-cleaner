@@ -97,6 +97,20 @@ enum class ArchiveValidationStatus {
     ERROR
 }
 
+data class ArchiveCheckDetails(
+    val queriedUrl: String,
+    val alternateQueryStrippedUrl: String? = null,
+    val durationMs: Long = 0L,
+    val httpStatusCode: Int? = null,
+    val htmlBytesRead: Int = 0,
+    val wasHtmlTruncated: Boolean = false,
+    val editorialParagraphCount: Int = 0,
+    val editorialWordCount: Int = 0,
+    val detectedFlags: List<String> = emptyList(),
+    val decisionSummary: String = "",
+    val traceEntries: List<com.example.cleaner.NetworkTraceEntry> = emptyList()
+)
+
 data class ArchiveCandidate(
     val provider: ArchiveProvider,
     val archiveUrl: String,
@@ -105,6 +119,8 @@ data class ArchiveCandidate(
     val estimatedWordCount: Int? = null,
     val extractedTitle: String? = null,
     val statusDetail: String = "",
+    val shortStatusLabel: String = "",
+    val checkDetails: ArchiveCheckDetails? = null,
     val isDirectLookupFallback: Boolean = false
 ) {
     /**
@@ -123,6 +139,22 @@ data class ArchiveCandidate(
             validationStatus == ArchiveValidationStatus.VERIFIED_FULL_ARTICLE ||
             validationStatus == ArchiveValidationStatus.SNAPSHOT_UNVERIFIED ||
             validationStatus == ArchiveValidationStatus.UNVALIDATED_CAPTCHA_OR_LOOKUP
+
+    /**
+     * Concise, provider-specific status label used on clickable status links for quick debugging.
+     */
+    val displayShortStatus: String
+        get() = shortStatusLabel.ifBlank {
+            when (validationStatus) {
+                ArchiveValidationStatus.CHECKING -> "CHECKING..."
+                ArchiveValidationStatus.VERIFIED_FULL_ARTICLE -> "VERIFIED FULL"
+                ArchiveValidationStatus.SNAPSHOT_PARTIAL_OR_PAYWALLED -> "PAYWALLED"
+                ArchiveValidationStatus.SNAPSHOT_UNVERIFIED -> "UNVERIFIED"
+                ArchiveValidationStatus.UNVALIDATED_CAPTCHA_OR_LOOKUP -> "DIRECT LOOKUP"
+                ArchiveValidationStatus.NOT_ARCHIVED -> "NOT ARCHIVED"
+                ArchiveValidationStatus.ERROR -> "ERROR"
+            }
+        }
 }
 
 sealed class ArchiveLookupState {

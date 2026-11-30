@@ -223,10 +223,23 @@ object AccessRestrictionDetector {
                         .build()
 
                     var nextUrl: String? = null
+                    val reqStartMs = System.currentTimeMillis()
                     client.newCall(request).execute().use { response ->
+                        val durationMs = System.currentTimeMillis() - reqStartMs
                         finalStatusCode = response.code
+                        val contentType = response.header("Content-Type")
+                        val location = response.header("Location")?.trim()
                         if (finalStatusCode in 300..399) {
-                            val location = response.header("Location")?.trim()
+                            NetworkTraceRecorder.record(
+                                category = "ACCESS",
+                                method = "GET",
+                                url = currentUrl,
+                                statusCode = finalStatusCode,
+                                durationMs = durationMs,
+                                contentType = contentType,
+                                locationHeader = location,
+                                note = "paywall probe redirect"
+                            )
                             if (!location.isNullOrBlank()) {
                                 val resolved = UrlExpander.resolveRedirectLocation(currentUrl, location)
                                 if (UrlSecurityValidator.validateRedirectTarget(resolved) == null) {
@@ -234,14 +247,24 @@ object AccessRestrictionDetector {
                                 }
                             }
                         } else {
-                            val contentType = response.header("Content-Type").orEmpty().lowercase()
-                            val isReadableMarkup = contentType.isEmpty() ||
-                                contentType.contains("text/html") ||
-                                contentType.contains("application/xhtml") ||
-                                contentType.contains("text/plain")
+                            val lowerCt = contentType.orEmpty().lowercase()
+                            val isReadableMarkup = lowerCt.isEmpty() ||
+                                lowerCt.contains("text/html") ||
+                                lowerCt.contains("application/xhtml") ||
+                                lowerCt.contains("text/plain")
                             if (isReadableMarkup) {
                                 htmlSnippet = readBoundedBody(response, MAX_PROBE_BYTES)
                             }
+                            NetworkTraceRecorder.record(
+                                category = "ACCESS",
+                                method = "GET",
+                                url = currentUrl,
+                                statusCode = finalStatusCode,
+                                durationMs = durationMs,
+                                responseBytes = htmlSnippet.toByteArray(StandardCharsets.UTF_8).size,
+                                contentType = contentType,
+                                note = "paywall/region probe"
+                            )
                         }
                     }
 
@@ -260,7 +283,13 @@ object AccessRestrictionDetector {
                     htmlBody = htmlSnippet,
                     offlineBase = offlineBase
                 )
-            } catch (_: Exception) {
+            } catch (e: Exception) {
+                NetworkTraceRecorder.record(
+                    category = "ACCESS",
+                    method = "GET",
+                    url = trimmed,
+                    note = "probe error: ${e.javaClass.simpleName}: ${e.message}"
+                )
                 // Network timeout / unreachable: fall back gracefully to Stage A offline result
                 offlineBase.copy(isChecking = false)
             }

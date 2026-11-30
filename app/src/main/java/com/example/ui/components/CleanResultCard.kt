@@ -81,6 +81,8 @@ fun CleanResultCard(
     onSearchArchives: () -> Unit = {},
     onCopyArchiveBundle: (ArchiveCandidate) -> Unit = {},
     onShareArchiveBundle: (ArchiveCandidate) -> Unit = {},
+    onCopyCheckDetails: (ArchiveCandidate) -> Unit = {},
+    onCopyFullTrace: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     var showDetails by remember { mutableStateOf(false) }
@@ -906,7 +908,9 @@ fun CleanResultCard(
                     onSearchArchives = onSearchArchives,
                     onCopyArchiveBundle = onCopyArchiveBundle,
                     onShareArchiveBundle = onShareArchiveBundle,
-                    onOpenArchive = onOpenBrowser
+                    onOpenArchive = onOpenBrowser,
+                    onCopyCheckDetails = onCopyCheckDetails,
+                    onCopyFullTrace = onCopyFullTrace
                 )
             }
         }

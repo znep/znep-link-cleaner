@@ -308,10 +308,23 @@ object UrlExpander {
                     .get()
                     .build()
 
+                val hopStartMs = System.currentTimeMillis()
                 client.newCall(request).execute().use { response ->
+                    val hopDurationMs = System.currentTimeMillis() - hopStartMs
                     val code = response.code
+                    val contentType = response.header("Content-Type")
+                    val location = response.header("Location")
                     if (code in 300..399) {
-                        val location = response.header("Location")
+                        NetworkTraceRecorder.record(
+                            category = "EXPAND",
+                            method = "GET",
+                            url = currentUrl,
+                            statusCode = code,
+                            durationMs = hopDurationMs,
+                            contentType = contentType,
+                            locationHeader = location,
+                            note = if (location.isNullOrBlank()) "redirect without Location header" else "redirect hop"
+                        )
                         if (!location.isNullOrBlank()) {
                             val rawCandidateUrl = resolveRedirectLocation(currentUrl, location.trim())
                             val candidateUrl = if (FacebookWebViewExpander.isFacebookNativeAppDeepLink(rawCandidateUrl)) {
@@ -325,6 +338,14 @@ object UrlExpander {
                             val candidateBlockReason = UrlSecurityValidator.validateRedirectTarget(candidateUrl)
                             if (candidateBlockReason != null) {
                                 blockedReason = candidateBlockReason
+                                NetworkTraceRecorder.record(
+                                    category = "EXPAND",
+                                    method = "GUARD",
+                                    url = candidateUrl,
+                                    statusCode = null,
+                                    durationMs = 0L,
+                                    note = "blocked: $candidateBlockReason"
+                                )
                                 return@withContext DetailedExpansion(
                                     finalUrl = currentUrl,
                                     wasRedirected = currentUrl != trimmed,
@@ -367,6 +388,17 @@ object UrlExpander {
                             ""
                         }
                         val extractedCanonical = extractCanonicalFromHtmlBody(currentUrl, htmlSnippet)
+                        NetworkTraceRecorder.record(
+                            category = "EXPAND",
+                            method = "GET",
+                            url = currentUrl,
+                            statusCode = code,
+                            durationMs = hopDurationMs,
+                            responseBytes = htmlSnippet.toByteArray(StandardCharsets.UTF_8).size,
+                            contentType = contentType,
+                            locationHeader = extractedCanonical,
+                            note = if (!extractedCanonical.isNullOrBlank()) "reddit canonical extracted" else "reddit 200 without canonical"
+                        )
                         if (!extractedCanonical.isNullOrBlank()) {
                             val candidateBlockReason = UrlSecurityValidator.validateRedirectTarget(extractedCanonical)
                             if (candidateBlockReason != null) {
@@ -408,6 +440,15 @@ object UrlExpander {
                             hops = if (hops.size > 1) hops else emptyList()
                         )
                     } else {
+                        NetworkTraceRecorder.record(
+                            category = "EXPAND",
+                            method = "GET",
+                            url = currentUrl,
+                            statusCode = code,
+                            durationMs = hopDurationMs,
+                            contentType = contentType,
+                            note = "terminal response"
+                        )
                         return@withContext DetailedExpansion(
                             finalUrl = currentUrl,
                             wasRedirected = currentUrl != trimmed,
@@ -421,12 +462,29 @@ object UrlExpander {
             }
         } catch (e: SecurityException) {
             blockedReason = e.message ?: "Blocked unsafe network redirect."
+            NetworkTraceRecorder.record(
+                category = "EXPAND",
+                method = "GET",
+                url = currentUrl,
+                note = "blocked: $blockedReason"
+            )
         } catch (e: java.net.UnknownHostException) {
             if (e.message?.contains("Blocked") == true) {
                 blockedReason = e.message
             }
-        } catch (_: Exception) {
-            // Network timeout or connection failure
+            NetworkTraceRecorder.record(
+                category = "EXPAND",
+                method = "GET",
+                url = currentUrl,
+                note = "error: ${e.javaClass.simpleName}: ${e.message}"
+            )
+        } catch (e: Exception) {
+            NetworkTraceRecorder.record(
+                category = "EXPAND",
+                method = "GET",
+                url = currentUrl,
+                note = "error: ${e.javaClass.simpleName}: ${e.message}"
+            )
         }
 
         val wasRedirected = currentUrl != trimmed

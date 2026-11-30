@@ -34,6 +34,24 @@ object ReleaseHistory {
 
     val RELEASES = listOf(
         ReleaseNote(
+            version = "27.0",
+            buildNumber = 27,
+            releaseDate = "November 29, 2026",
+            title = "Archive.today NYT Query Param & Multi-Hop Fix, Clickable Per-Archive Check Details Inspector & Hidden Condensed Network Trace Export",
+            userPrompt = "This irl https://www.nytimes.com/2026/11/29/world/africa/trump-south-africa-refugees.html?smtyp=cur was available on archive.today but didn't show as available. Maybe the query param? Also, there should be a specific status show for each archive site that is a link to showing the details of the check. That would make debugging easier. Also a way to export a condenser text trace of all network requests and responses hidden away somewhere.",
+            highlights = listOf(
+                "Fixed Archive.today availability misses on NYT and query-tagged links by adding smtyp, smprod, emc, campaign_id, instance_id, segment_id, and regi_id to LinkCleaner (plus nytimes.com host-scoped share telemetry stripping while preserving unlocked_article_code gift links)",
+                "Added automatic canonical query-stripped fallback retries across all 4 archive providers (Wayback Machine, Perma.cc, Archive.today, Ghostarchive) whenever an exact URL lookup misses, while preserving content-identifying query keys like ?v= or ?id=",
+                "Fixed Archive.today multi-hop cross-mirror redirects (archive.today -> archive.ph -> snapshot ID), raised Stage 2 HTML read cap from 128 KB to 512 KB to clear Archive.today's large inline CSS head, and relaxed soft NYT gateway-content DOM markers when full editorial prose is present",
+                "Displayed a specific clickable status link on every archive provider row (including Available, Paywalled, and Not Archived rows) that opens a dedicated Check Details Inspector dialog with HTTP status, latency, bytes read, editorial paragraph/word counts, detected flags, and per-provider HTTP trace steps",
+                "Added an ephemeral in-memory NetworkTraceRecorder ring buffer (last 200 requests across Expand, Access, Archive, and WebView) with a hidden, collapsed-by-default Diagnostics & Network Trace export panel tucked into the Protection tab (Copy, Share, Save .txt via zero-permission SAF, and Clear)"
+            ),
+            technicalDetails = listOf(
+                "Created NetworkTraceRecorder.kt and ArchiveCheckDetailsDialog.kt; extended ArchiveModels.kt with ArchiveCheckDetails and shortStatusLabel; instrumented UrlExpander, AccessRestrictionDetector, FacebookWebViewExpander, and ArchiveLookupEngine",
+                "Updated LinkCleaner.kt, ArchiveRecoverySection.kt, CleanResultCard.kt, CleanScreen.kt, MainViewModel.kt, MainScreen.kt, and RulesScreen.kt; bumped versionCode to 27 and versionName to 27.0"
+            )
+        ),
+        ReleaseNote(
             version = "26.0",
             buildNumber = 26,
             releaseDate = "November 29, 2026",

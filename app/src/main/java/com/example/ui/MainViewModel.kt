@@ -5,13 +5,17 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.BuildConfig
 import com.example.cleaner.AccessRestrictionDetector
 import com.example.cleaner.ArchiveLookupEngine
 import com.example.cleaner.ArchiveShareFormatter
 import com.example.cleaner.FacebookWebViewExpander
 import com.example.cleaner.LinkCleaner
+import com.example.cleaner.NetworkTraceEntry
+import com.example.cleaner.NetworkTraceRecorder
 import com.example.cleaner.UrlExpander
 import com.example.cleaner.UrlSecurityValidator
 import com.example.data.AppDatabase
@@ -25,6 +29,8 @@ import com.example.model.ArchiveLookupState
 import com.example.model.ArchiveProvider
 import com.example.model.ArchiveValidationStatus
 import com.example.model.CleanResult
+import com.example.ui.components.formatSingleArchiveCheckDetails
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -36,6 +42,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 sealed class UiEvent {
     data class ShowToast(val message: String) : UiEvent()
@@ -94,6 +101,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     private val _archiveLookupState = MutableStateFlow<ArchiveLookupState>(ArchiveLookupState.Idle)
     val archiveLookupState: StateFlow<ArchiveLookupState> = _archiveLookupState.asStateFlow()
+
+    val networkTraceEntries: StateFlow<List<NetworkTraceEntry>> = NetworkTraceRecorder.entries
 
     private var accessCheckJob: Job? = null
     private var archiveLookupJob: Job? = null
@@ -372,6 +381,85 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
         val bundle = buildArchiveBundleText(candidate)
         shareLink(context, bundle)
+    }
+
+    fun buildCondensedNetworkTrace(): String {
+        return NetworkTraceRecorder.exportCondensedText(
+            appVersion = BuildConfig.VERSION_NAME,
+            buildNumber = BuildConfig.VERSION_CODE
+        )
+    }
+
+    fun copyArchiveCheckDetails(candidate: ArchiveCandidate) {
+        val text = formatSingleArchiveCheckDetails(candidate)
+        val context = getApplication<Application>()
+        val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+        clipboard.setPrimaryClip(ClipData.newPlainText("ZnepLinkCleaner Archive Check", text))
+        viewModelScope.launch {
+            _uiEvents.emit(
+                UiEvent.LinkCopied(
+                    text = text,
+                    toastMessage = "Copied ${candidate.provider.displayName} check details!"
+                )
+            )
+        }
+    }
+
+    fun copyCondensedNetworkTrace() {
+        val trace = buildCondensedNetworkTrace()
+        val context = getApplication<Application>()
+        val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+        clipboard.setPrimaryClip(ClipData.newPlainText("ZnepLinkCleaner Network Trace", trace))
+        viewModelScope.launch {
+            _uiEvents.emit(
+                UiEvent.LinkCopied(
+                    text = trace,
+                    toastMessage = "Copied condensed network trace (${NetworkTraceRecorder.snapshot().size} entries)!"
+                )
+            )
+        }
+    }
+
+    fun shareCondensedNetworkTrace(context: Context) {
+        val trace = buildCondensedNetworkTrace()
+        val sendIntent = Intent().apply {
+            action = Intent.ACTION_SEND
+            putExtra(Intent.EXTRA_SUBJECT, "ZnepLinkCleaner v${BuildConfig.VERSION_NAME} Network Trace")
+            putExtra(Intent.EXTRA_TEXT, trace)
+            type = "text/plain"
+        }
+        val shareIntent = Intent.createChooser(sendIntent, "Export Network Trace via")
+        shareIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        context.startActivity(shareIntent)
+    }
+
+    fun saveCondensedNetworkTraceToUri(context: Context, uri: Uri) {
+        viewModelScope.launch {
+            val trace = buildCondensedNetworkTrace()
+            val saved = withContext(Dispatchers.IO) {
+                try {
+                    context.contentResolver.openOutputStream(uri)?.use { out ->
+                        out.write(trace.toByteArray(Charsets.UTF_8))
+                        out.flush()
+                        true
+                    } ?: false
+                } catch (_: Exception) {
+                    false
+                }
+            }
+            _uiEvents.emit(
+                UiEvent.ShowToast(
+                    if (saved) "Saved condensed network trace!" else "Unable to save trace file"
+                )
+            )
+        }
+    }
+
+    fun clearNetworkTrace() {
+        NetworkTraceRecorder.clear()
+        viewModelScope.launch {
+            _uiEvents.emit(UiEvent.ShowToast("Cleared network trace buffer"))
+        }
     }
 
     private suspend fun saveResultToDatabase(result: CleanResult) {
