@@ -78,6 +78,7 @@ fun MainScreen(viewModel: MainViewModel) {
     val isFromShareIntent by viewModel.isFromShareIntent.collectAsStateWithLifecycle()
     val accessAssessment by viewModel.accessAssessment.collectAsStateWithLifecycle()
     val archiveLookupState by viewModel.archiveLookupState.collectAsStateWithLifecycle()
+    val giftLookupState by viewModel.giftLookupState.collectAsStateWithLifecycle()
     val history by viewModel.history.collectAsStateWithLifecycle()
     val stats by viewModel.stats.collectAsStateWithLifecycle()
 
@@ -87,6 +88,7 @@ fun MainScreen(viewModel: MainViewModel) {
     val strictMode by viewModel.strictMode.collectAsStateWithLifecycle()
     val enableFacebookWebView by viewModel.enableFacebookWebViewExpansion.collectAsStateWithLifecycle()
     val offlineOnlyMode by viewModel.offlineOnlyMode.collectAsStateWithLifecycle()
+    val blueskyCredentialState by viewModel.blueskyCredentialState.collectAsStateWithLifecycle()
     val networkTraceEntries by viewModel.networkTraceEntries.collectAsStateWithLifecycle()
     val condensedNetworkTrace = remember(networkTraceEntries) {
         viewModel.buildCondensedNetworkTrace()
@@ -192,6 +194,7 @@ fun MainScreen(viewModel: MainViewModel) {
                         isFromShareIntent = isFromShareIntent,
                         accessAssessment = accessAssessment,
                         archiveLookupState = archiveLookupState,
+                        giftLookupState = giftLookupState,
                         onInputChanged = { viewModel.updateInputText(it) },
                         onCleanClicked = { viewModel.processInputText(it) },
                         onClearClicked = { viewModel.clearInput() },
@@ -203,10 +206,15 @@ fun MainScreen(viewModel: MainViewModel) {
                         onViewFacebookDetails = { selectedTab = MainTab.RULES },
                         onExpandShortlinkNow = { viewModel.expandCurrentLinkNow() },
                         onSearchArchives = { viewModel.searchArchivesForCurrentLink() },
+                        onSearchGiftLinksOnly = { viewModel.searchGiftLinksForCurrentLink() },
                         onCopyArchiveBundle = { viewModel.copyArchiveBundle(it) },
                         onShareArchiveBundle = { viewModel.shareArchiveBundle(context, it) },
+                        onCopyGiftLink = { viewModel.copyGiftLink(it) },
+                        onCopyGiftBundle = { viewModel.copyGiftBundle(it) },
+                        onShareGiftBundle = { viewModel.shareGiftBundle(context, it) },
                         onCopyCheckDetails = { viewModel.copyArchiveCheckDetails(it) },
-                        onCopyFullTrace = { viewModel.copyCondensedNetworkTrace() }
+                        onCopyFullTrace = { viewModel.copyCondensedNetworkTrace() },
+                        onOpenBlueskySettings = { selectedTab = MainTab.RULES }
                     )
                 }
                 MainTab.HISTORY -> {
@@ -227,6 +235,7 @@ fun MainScreen(viewModel: MainViewModel) {
                         strictMode = strictMode,
                         enableFacebookWebView = enableFacebookWebView,
                         offlineOnlyMode = offlineOnlyMode,
+                        blueskyCredentialState = blueskyCredentialState,
                         networkTraceCount = networkTraceEntries.size,
                         condensedNetworkTrace = condensedNetworkTrace,
                         onAutoCopyChanged = { viewModel.setAutoCopy(it) },
@@ -235,6 +244,10 @@ fun MainScreen(viewModel: MainViewModel) {
                         onStrictModeChanged = { viewModel.setStrictMode(it) },
                         onEnableFacebookWebViewChanged = { viewModel.setEnableFacebookWebViewExpansion(it) },
                         onOfflineOnlyModeChanged = { viewModel.setOfflineOnlyMode(it) },
+                        onSaveBlueskyCredentials = { handle, appPassword ->
+                            viewModel.verifyAndSaveBlueskyCredentials(handle, appPassword)
+                        },
+                        onClearBlueskyCredentials = { viewModel.clearBlueskyCredentials() },
                         onPracticeShare = {
                             viewModel.shareLink(context, "https://example.com/share-target-test?utm_source=android_sharesheet&fbclid=practice123")
                         },

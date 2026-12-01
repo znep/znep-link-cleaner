@@ -1,9 +1,21 @@
 # Changelog — ZnepLinkCleaner (`com.znep.linkcleaner`)
 
 > **VIBE-CODED PROOF OF CONCEPT**
-> Every release of **ZnepLinkCleaner** ([https://linkcleaner.znep.com](https://linkcleaner.znep.com) | Public GitHub: **[https://github.com/znep/znep-link-cleaner](https://github.com/znep/znep-link-cleaner)**) is built iteratively via natural-language prompts. This changelog records every functional release (`v1.0.0` through `v27.0`), the exact user prompt that modified the application, and the resulting engineering changes.
+> Every release of **ZnepLinkCleaner** ([https://linkcleaner.znep.com](https://linkcleaner.znep.com) | Public GitHub: **[https://github.com/znep/znep-link-cleaner](https://github.com/znep/znep-link-cleaner)**) is built iteratively via natural-language prompts. This changelog records every functional release (`v1.0.0` through `v28.0`), the exact user prompt that modified the application, and the resulting engineering changes.
 
 ---
+
+## [v28.0] — Build 28 (December 1, 2026)
+### Shared Gift Link Discovery (Bluesky, Hacker News & Reddit), Live Unlocked Verification, Encrypted Optional Bluesky App Password & Gift-Token Cleaner Protection
+- **Triggering User Prompt**:
+  > *"Is it practical to add a feature that searches for people sharing gift links to articles on sites that support that?  Possible sources are social media sites including Bluesky and general web search. [Selected: Social APIs (Bluesky, HN, Reddit) + web search links; Public API + optional App Password + web fallback; Integrated into the existing Paywall / Archive panel; Yes, verify unlocked HTML and clean non-gift trackers]"*
+- **Highlights**:
+  - Added a centralized `GiftPublisherRegistry` covering 25 major gift-supporting publications (NYT, The Athletic, Washington Post, WSJ, Barron's, The Atlantic, Bloomberg, Financial Times, The Economist, The New Yorker, WIRED, Vanity Fair, Boston Globe, LA Times, SF Chronicle, Seattle Times, Globe and Mail, Toronto Star, The Times, Telegraph, HBR, MIT Tech Review, STAT News, The Information).
+  - Protected all publisher gift-unlock parameters (`unlocked_article_code`, `pwapi_token`, `st`, `gift`, `accessToken`, `shareToken`, `gift_token`, `shareType=gift`) inside `LinkCleaner` even in Strict Mode while stripping social/referral trackers (`smid`, `reflink`, `sref`, `mbid`, `wpisrc`, `utm_*`) and recognizing already-gifted URLs.
+  - Implemented concurrent `GiftLinkDiscoveryEngine` searching Bluesky (`facets`, external embeds, quoted posts), Hacker News (Algolia stories & comments), and Reddit (public search + thread comments) with strict exact-article canonical path matching and safe official gift shortener expansion (`nyti.ms`, `wapo.st`, `on.ft.com`).
+  - Added bounded Stage 2 live HTML verification distinguishing **`[ VERIFIED UNLOCKED ]`** gift links from **`[ GIFT · UNVERIFIED ]`** bot-gated links and demoting **`[ ✕ EXPIRED / LOCKED ]`** gift tokens to a muted footer.
+  - Integrated **Shared Gift Links** directly above the 4 trust-ranked archives inside the Paywall & Archive panel with one-tap **Copy Gift**, **Copy Bundle**, **Share**, **Open**, **Source Post**, per-source scan diagnostics, and zero-key one-tap browser search chips (**Bluesky Web**, **Google**, **DuckDuckGo**).
+  - Added optional on-device Android Keystore (`AES-256-GCM`) encrypted **Bluesky Handle & App Password** settings in Protection so users can reliably authenticate Bluesky searches whenever the public API returns HTTP `403`, with zero credential logging in network traces.
 
 ## [v27.0] — Build 27 (November 29, 2026)
 ### Archive.today NYT Query Param & Multi-Hop Fix, Clickable Per-Archive Check Details Inspector & Hidden Condensed Network Trace Export

@@ -21,10 +21,16 @@ data class AccessAssessment(
     val signals: List<String> = emptyList(),
     val detectedTitle: String? = null,
     val isChecking: Boolean = false,
-    val wasOfflineOnly: Boolean = false
+    val wasOfflineOnly: Boolean = false,
+    val giftPublisherName: String? = null,
+    val alreadyHasGiftToken: Boolean = false,
+    val detectedGiftParam: String? = null
 ) {
     val isRestricted: Boolean
         get() = restrictionType != AccessRestrictionType.NONE
+
+    val supportsGiftLinks: Boolean
+        get() = !giftPublisherName.isNullOrBlank()
 
     val bannerBadgeLabel: String
         get() = when (restrictionType) {

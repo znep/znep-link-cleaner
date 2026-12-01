@@ -59,6 +59,9 @@ import com.example.model.ArchiveLookupState
 import com.example.model.ArchiveValidationStatus
 import com.example.model.CleanResult
 import com.example.model.ExpansionWarningType
+import com.example.model.GiftLinkCandidate
+import com.example.model.GiftLookupState
+import com.example.model.GiftValidationStatus
 import com.example.model.RedirectHop
 import com.example.model.SecurityAdvisory
 import com.example.model.SecuritySeverity
@@ -76,23 +79,42 @@ fun CleanResultCard(
     onExpandShortlinkNow: (() -> Unit)? = null,
     accessAssessment: AccessAssessment? = null,
     archiveLookupState: ArchiveLookupState = ArchiveLookupState.Idle,
+    giftLookupState: GiftLookupState = GiftLookupState.Idle,
     copiedTextState: String? = null,
     showArchiveSection: Boolean = false,
     onSearchArchives: () -> Unit = {},
+    onSearchGiftLinksOnly: () -> Unit = {},
     onCopyArchiveBundle: (ArchiveCandidate) -> Unit = {},
     onShareArchiveBundle: (ArchiveCandidate) -> Unit = {},
+    onCopyGiftLink: (GiftLinkCandidate) -> Unit = {},
+    onCopyGiftBundle: (GiftLinkCandidate) -> Unit = {},
+    onShareGiftBundle: (GiftLinkCandidate) -> Unit = {},
     onCopyCheckDetails: (ArchiveCandidate) -> Unit = {},
     onCopyFullTrace: () -> Unit = {},
+    onOpenBlueskySettings: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     var showDetails by remember { mutableStateOf(false) }
     val isUnchanged = result.isUnchanged
     val hasWarnings = result.warningType != ExpansionWarningType.NONE || result.securityAdvisories.isNotEmpty()
     val isRestricted = accessAssessment?.isRestricted == true
-    val isArchiveActive = showArchiveSection && (isRestricted || archiveLookupState !is ArchiveLookupState.Idle)
+    val isArchiveActive = showArchiveSection && (
+        isRestricted ||
+            archiveLookupState !is ArchiveLookupState.Idle ||
+            giftLookupState !is GiftLookupState.Idle
+        )
     val hasVerifiedArchive = (archiveLookupState as? ArchiveLookupState.Completed)?.candidates?.any {
         it.validationStatus == ArchiveValidationStatus.VERIFIED_FULL_ARTICLE
     } == true
+    val hasVerifiedGift = when (giftLookupState) {
+        is GiftLookupState.Completed -> giftLookupState.candidates.any {
+            it.validationStatus == GiftValidationStatus.VERIFIED_UNLOCKED
+        }
+        is GiftLookupState.Searching -> giftLookupState.candidates.any {
+            it.validationStatus == GiftValidationStatus.VERIFIED_UNLOCKED
+        }
+        GiftLookupState.Idle -> false
+    }
 
     val emeraldAccent = Color(0xFF10B981)
     val emeraldContainer = Color(0xFF062E22)
@@ -101,7 +123,8 @@ fun CleanResultCard(
     val amberText = Color(0xFFFDE68A)
 
     val cardBorderColor = when {
-        hasVerifiedArchive -> emeraldAccent.copy(alpha = 0.7f)
+        hasVerifiedGift || hasVerifiedArchive -> emeraldAccent.copy(alpha = 0.75f)
+        accessAssessment?.alreadyHasGiftToken == true -> emeraldAccent.copy(alpha = 0.7f)
         isRestricted -> amberAccent.copy(alpha = 0.75f)
         isUnchanged && !hasWarnings -> emeraldAccent.copy(alpha = 0.6f)
         else -> MaterialTheme.colorScheme.primary.copy(alpha = 0.5f)
@@ -785,6 +808,9 @@ fun CleanResultCard(
                     } else if (result.expandedFromUrl != null) {
                         TelemetryPill(label = "EXPANDED")
                     }
+                    if (accessAssessment?.alreadyHasGiftToken == true) {
+                        TelemetryPill(label = "GIFT TOKEN KEPT")
+                    }
                     if (result.securityAdvisories.isNotEmpty()) {
                         TelemetryPill(label = "${result.securityAdvisories.size} SEC ALERT")
                     }
@@ -904,13 +930,19 @@ fun CleanResultCard(
                     cleanedUrl = result.cleanedUrl,
                     accessAssessment = accessAssessment,
                     archiveLookupState = archiveLookupState,
+                    giftLookupState = giftLookupState,
                     copiedTextState = copiedTextState,
                     onSearchArchives = onSearchArchives,
+                    onSearchGiftLinksOnly = onSearchGiftLinksOnly,
                     onCopyArchiveBundle = onCopyArchiveBundle,
                     onShareArchiveBundle = onShareArchiveBundle,
+                    onCopyGiftLink = onCopyGiftLink,
+                    onCopyGiftBundle = onCopyGiftBundle,
+                    onShareGiftBundle = onShareGiftBundle,
                     onOpenArchive = onOpenBrowser,
                     onCopyCheckDetails = onCopyCheckDetails,
-                    onCopyFullTrace = onCopyFullTrace
+                    onCopyFullTrace = onCopyFullTrace,
+                    onOpenBlueskySettings = onOpenBlueskySettings
                 )
             }
         }
