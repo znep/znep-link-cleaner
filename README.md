@@ -1,4 +1,4 @@
-# ZnepLinkCleaner (`com.znep.linkcleaner`) — v27.0 (Build 27)
+# ZnepLinkCleaner (`com.znep.linkcleaner`) — v28.0 (Build 28)
 
 > **[ VIBE-CODED PROOF OF CONCEPT ]**
 > **ZnepLinkCleaner** is a 100% vibe-coded proof of concept Android application and web portal ([https://linkcleaner.znep.com](https://linkcleaner.znep.com)) with public source & prompt-tracked Git history at **[https://github.com/znep/znep-link-cleaner](https://github.com/znep/znep-link-cleaner)**. Built iteratively through natural-language prompts in Google AI Studio, every prompt that modified the application and its corresponding changes are permanently recorded in each separate Git commit message, this `README.md`, `CHANGELOG.md`, `ReleaseNotes.kt`, the in-app **Protection / Rules** tab, and on the public web portal (`index.html` & `repo.html`).
@@ -6,14 +6,26 @@
 ---
 
 ## Standing Maintenance Rules (Mandatory)
-1. **Always Include Full Release History & Prompts**: Every modification to the app must add a new version entry to `ReleaseNotes.kt`, `README.md`, `CHANGELOG.md`, `download_portal/index.html`, and `download_portal/repo.html`, including the exact `userPrompt` that triggered the change, while preserving all prior releases (`v1.0.0` – `v27.0`+).
+1. **Always Include Full Release History & Prompts**: Every modification to the app must add a new version entry to `ReleaseNotes.kt`, `README.md`, `CHANGELOG.md`, `download_portal/index.html`, and `download_portal/repo.html`, including the exact `userPrompt` that triggered the change, while preserving all prior releases (`v1.0.0` – `v28.0`+).
 2. **Preserve Vibe-Coded Proof of Concept Messaging**: Maintain clear messaging in the app, GitHub repository, and web portal that this project is a vibe-coded proof of concept.
 3. **Host Public Web Portal on GitHub Pages (Zero-Token GitHub Actions)**: Serve `https://linkcleaner.znep.com` directly via GitHub Pages and GitHub Releases automated by `.github/workflows/release-and-pages.yml` (no local container web server or container PAT), with the portal APK download linking directly to `ZnepLinkCleaner-v<version>.apk`.
 4. **Public GitHub Repo (`https://github.com/znep/znep-link-cleaner`) & Automated Prompt-Tracked Releases**: Pushing `main` triggers GitHub Actions to auto-extract the latest `User Prompt:` and `Changes:` from `ReleaseNotes.kt`, create the annotated `v<version>` tag, compile and upload `ZnepLinkCleaner-v<version>.apk`, `ZnepLinkCleaner.bundle`, `ZnepLinkCleaner-git.zip`, and `ZnepLinkCleaner-v<version>-source.zip` to GitHub Releases, refresh `git_commits.json`, and deploy `https://linkcleaner.znep.com`.
 
 ---
 
-## Complete Release Notes & Vibe-Coding Prompt History (`v1.0.0` – `v27.0`)
+## Complete Release Notes & Vibe-Coding Prompt History (`v1.0.0` – `v28.0`)
+
+### `v28.0` (Build 28) — December 1, 2026
+**Shared Gift Link Discovery (Bluesky, Hacker News & Reddit), Live Unlocked Verification, Encrypted Optional Bluesky App Password & Gift-Token Cleaner Protection**
+- **User Prompt**:
+  > *"Is it practical to add a feature that searches for people sharing gift links to articles on sites that support that?  Possible sources are social media sites including Bluesky and general web search. [Selected: Social APIs (Bluesky, HN, Reddit) + web search links; Public API + optional App Password + web fallback; Integrated into the existing Paywall / Archive panel; Yes, verify unlocked HTML and clean non-gift trackers]"*
+- **Changes**:
+  - Added a centralized `GiftPublisherRegistry` covering 25 major gift-supporting publications (NYT, The Athletic, Washington Post, WSJ, Barron's, The Atlantic, Bloomberg, Financial Times, The Economist, The New Yorker, WIRED, Vanity Fair, Boston Globe, LA Times, SF Chronicle, Seattle Times, Globe and Mail, Toronto Star, The Times, Telegraph, HBR, MIT Tech Review, STAT News, The Information).
+  - Protected all publisher gift-unlock parameters (`unlocked_article_code`, `pwapi_token`, `st`, `gift`, `accessToken`, `shareToken`, `gift_token`, `shareType=gift`) inside `LinkCleaner` even in Strict Mode while stripping social/referral trackers (`smid`, `reflink`, `sref`, `mbid`, `wpisrc`, `utm_*`) and recognizing already-gifted URLs.
+  - Implemented concurrent `GiftLinkDiscoveryEngine` searching Bluesky (`facets`, external embeds, quoted posts), Hacker News (Algolia stories & comments), and Reddit (public search + thread comments) with strict exact-article canonical path matching and safe official gift shortener expansion (`nyti.ms`, `wapo.st`, `on.ft.com`).
+  - Added bounded Stage 2 live HTML verification distinguishing **`[ VERIFIED UNLOCKED ]`** gift links from **`[ GIFT · UNVERIFIED ]`** bot-gated links and demoting **`[ ✕ EXPIRED / LOCKED ]`** gift tokens to a muted footer.
+  - Integrated **Shared Gift Links** directly above the 4 trust-ranked archives inside the Paywall & Archive panel with one-tap **Copy Gift**, **Copy Bundle**, **Share**, **Open**, **Source Post**, per-source scan diagnostics, and zero-key one-tap browser search chips (**Bluesky Web**, **Google**, **DuckDuckGo**).
+  - Added optional on-device Android Keystore (`AES-256-GCM`) encrypted **Bluesky Handle & App Password** settings in Protection so users can reliably authenticate Bluesky searches whenever the public API returns HTTP `403`, with zero credential logging in network traces.
 
 ### `v27.0` (Build 27) — November 29, 2026
 **Archive.today NYT Query Param & Multi-Hop Fix, Clickable Per-Archive Check Details Inspector & Hidden Condensed Network Trace Export**

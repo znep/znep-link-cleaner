@@ -49,12 +49,15 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.material3.HorizontalDivider
 import com.example.cleaner.ArchiveShareFormatter
 import com.example.model.AccessAssessment
 import com.example.model.AccessRestrictionType
 import com.example.model.ArchiveCandidate
 import com.example.model.ArchiveLookupState
 import com.example.model.ArchiveValidationStatus
+import com.example.model.GiftLinkCandidate
+import com.example.model.GiftLookupState
 
 /**
  * Inline archive recovery content embedded directly inside the unified [CleanResultCard].
@@ -70,17 +73,24 @@ fun InlineArchiveRecoveryContent(
     cleanedUrl: String,
     accessAssessment: AccessAssessment?,
     archiveLookupState: ArchiveLookupState,
+    giftLookupState: GiftLookupState = GiftLookupState.Idle,
     copiedTextState: String?,
     onSearchArchives: () -> Unit,
+    onSearchGiftLinksOnly: () -> Unit = {},
     onCopyArchiveBundle: (ArchiveCandidate) -> Unit,
     onShareArchiveBundle: (ArchiveCandidate) -> Unit,
+    onCopyGiftLink: (GiftLinkCandidate) -> Unit = {},
+    onCopyGiftBundle: (GiftLinkCandidate) -> Unit = {},
+    onShareGiftBundle: (GiftLinkCandidate) -> Unit = {},
     onOpenArchive: (String) -> Unit,
     onCopyCheckDetails: (ArchiveCandidate) -> Unit = {},
     onCopyFullTrace: () -> Unit = {},
+    onOpenBlueskySettings: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val isRestricted = accessAssessment?.isRestricted == true
-    val isActiveSearch = archiveLookupState !is ArchiveLookupState.Idle
+    val supportsGiftLinks = accessAssessment?.supportsGiftLinks == true && accessAssessment.alreadyHasGiftToken != true
+    val isActiveSearch = archiveLookupState !is ArchiveLookupState.Idle || giftLookupState !is GiftLookupState.Idle
     val showExpandedInline = isRestricted || isActiveSearch
 
     var inspectedCandidate by remember { mutableStateOf<ArchiveCandidate?>(null) }
@@ -181,6 +191,25 @@ fun InlineArchiveRecoveryContent(
                             )
                         }
                     }
+                    if (supportsGiftLinks) {
+                        Surface(
+                            modifier = Modifier.testTag("gift_links_supported_chip"),
+                            shape = RoundedCornerShape(6.dp),
+                            color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f),
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.55f))
+                        ) {
+                            Text(
+                                text = "GIFT LINKS SUPPORTED",
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    fontFamily = FontFamily.Monospace,
+                                    fontSize = 10.sp
+                                ),
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                            )
+                        }
+                    }
                 }
                 if (accessAssessment?.isChecking == true) {
                     Spacer(modifier = Modifier.width(8.dp))
@@ -230,14 +259,39 @@ fun InlineArchiveRecoveryContent(
             }
         }
 
+        // Shared Gift Links subsection surfaced above archives when searching or completed
+        if (giftLookupState !is GiftLookupState.Idle) {
+            InlineGiftLinkRecoverySection(
+                giftLookupState = giftLookupState,
+                copiedTextState = copiedTextState,
+                onRecheckGiftLinks = onSearchGiftLinksOnly,
+                onCopyGiftLink = onCopyGiftLink,
+                onCopyGiftBundle = onCopyGiftBundle,
+                onShareGiftBundle = onShareGiftBundle,
+                onOpenUrl = onOpenArchive,
+                onOpenBlueskySettings = onOpenBlueskySettings
+            )
+            if (archiveLookupState !is ArchiveLookupState.Idle) {
+                HorizontalDivider(
+                    thickness = 1.dp,
+                    color = MaterialTheme.colorScheme.outline.copy(alpha = 0.25f)
+                )
+            }
+        }
+
         // State-dependent content: Idle CTA vs Trust-Ordered Archive Cards
         when (archiveLookupState) {
             is ArchiveLookupState.Idle -> {
                 Text(
-                    text = if (accessAssessment?.wasOfflineOnly == true) {
-                        "Offline-Only Mode skipped auto-probing. Tap to search Wayback, Perma.cc, Archive.today & Ghostarchive."
-                    } else {
-                        "No archive contacted yet. Tap to find and verify full-article copies across 4 trust-ranked archives."
+                    text = when {
+                        accessAssessment?.wasOfflineOnly == true && supportsGiftLinks ->
+                            "Offline-Only Mode skipped auto-probing. Tap to search shared gift links (Bluesky, HN, Reddit) & 4 trust-ranked archives."
+                        accessAssessment?.wasOfflineOnly == true ->
+                            "Offline-Only Mode skipped auto-probing. Tap to search Wayback, Perma.cc, Archive.today & Ghostarchive."
+                        supportsGiftLinks ->
+                            "No source contacted yet. Tap to find shared gift links (Bluesky, HN, Reddit) and verify full-article copies across 4 archives."
+                        else ->
+                            "No archive contacted yet. Tap to find and verify full-article copies across 4 trust-ranked archives."
                     },
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -263,7 +317,11 @@ fun InlineArchiveRecoveryContent(
                     )
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
-                        text = "[ SEARCH WEB ARCHIVES (4 SOURCES) ]",
+                        text = if (supportsGiftLinks) {
+                            "[ FIND GIFT LINKS & ARCHIVES ]"
+                        } else {
+                            "[ SEARCH WEB ARCHIVES (4 SOURCES) ]"
+                        },
                         style = MaterialTheme.typography.labelLarge.copy(fontFamily = FontFamily.Monospace),
                         fontWeight = FontWeight.Bold
                     )

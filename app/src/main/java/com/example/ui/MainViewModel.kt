@@ -13,12 +13,16 @@ import com.example.cleaner.AccessRestrictionDetector
 import com.example.cleaner.ArchiveLookupEngine
 import com.example.cleaner.ArchiveShareFormatter
 import com.example.cleaner.FacebookWebViewExpander
+import com.example.cleaner.GiftLinkDiscoveryEngine
+import com.example.cleaner.GiftPublisherRegistry
 import com.example.cleaner.LinkCleaner
 import com.example.cleaner.NetworkTraceEntry
 import com.example.cleaner.NetworkTraceRecorder
 import com.example.cleaner.UrlExpander
 import com.example.cleaner.UrlSecurityValidator
 import com.example.data.AppDatabase
+import com.example.data.BlueskyCredentialState
+import com.example.data.BlueskyCredentialsStore
 import com.example.data.CleanStats
 import com.example.data.CleanedLinkEntity
 import com.example.data.PreferencesManager
@@ -29,6 +33,11 @@ import com.example.model.ArchiveLookupState
 import com.example.model.ArchiveProvider
 import com.example.model.ArchiveValidationStatus
 import com.example.model.CleanResult
+import com.example.model.GiftLinkCandidate
+import com.example.model.GiftLookupState
+import com.example.model.GiftSourcePlatform
+import com.example.model.GiftSourceReport
+import com.example.model.GiftSourceScanStatus
 import com.example.ui.components.formatSingleArchiveCheckDetails
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -70,6 +79,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val db = AppDatabase.getDatabase(application)
     private val dao = db.cleanedLinkDao()
     private val prefs = PreferencesManager(application)
+    private val blueskyCredentialsStore = BlueskyCredentialsStore(application)
 
     val autoCopyOnShare = prefs.autoCopyOnShare
     val autoCloseAfterReshare = prefs.autoCloseAfterReshare
@@ -77,6 +87,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val strictMode = prefs.strictMode
     val enableFacebookWebViewExpansion = prefs.enableFacebookWebViewExpansion
     val offlineOnlyMode = prefs.offlineOnlyMode
+    val blueskyCredentialState: StateFlow<BlueskyCredentialState> = blueskyCredentialsStore.state
 
     val history: StateFlow<List<CleanedLinkEntity>> = dao.getAllLinks()
         .stateIn(viewModelScope, SharingStarted.Lazily, emptyList())
@@ -102,10 +113,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val _archiveLookupState = MutableStateFlow<ArchiveLookupState>(ArchiveLookupState.Idle)
     val archiveLookupState: StateFlow<ArchiveLookupState> = _archiveLookupState.asStateFlow()
 
+    private val _giftLookupState = MutableStateFlow<GiftLookupState>(GiftLookupState.Idle)
+    val giftLookupState: StateFlow<GiftLookupState> = _giftLookupState.asStateFlow()
+
     val networkTraceEntries: StateFlow<List<NetworkTraceEntry>> = NetworkTraceRecorder.entries
 
     private var accessCheckJob: Job? = null
     private var archiveLookupJob: Job? = null
+    private var giftLookupJob: Job? = null
 
     private val _uiEvents = MutableSharedFlow<UiEvent>()
     val uiEvents: SharedFlow<UiEvent> = _uiEvents.asSharedFlow()
@@ -117,12 +132,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun clearInput() {
         accessCheckJob?.cancel()
         archiveLookupJob?.cancel()
+        giftLookupJob?.cancel()
         _inputText.value = ""
         _cleanResult.value = null
         _isExpanding.value = false
         _isFromShareIntent.value = false
         _accessAssessment.value = null
         _archiveLookupState.value = ArchiveLookupState.Idle
+        _giftLookupState.value = GiftLookupState.Idle
     }
 
     fun processInputText(text: String, isSharedIntent: Boolean = false) {
@@ -131,8 +148,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
         accessCheckJob?.cancel()
         archiveLookupJob?.cancel()
+        giftLookupJob?.cancel()
         _accessAssessment.value = null
         _archiveLookupState.value = ArchiveLookupState.Idle
+        _giftLookupState.value = GiftLookupState.Idle
 
         _inputText.value = trimmed
         _isFromShareIntent.value = isSharedIntent
@@ -258,7 +277,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private fun startAccessAssessment(cleanedUrl: String, offlineOnlyMode: Boolean) {
         accessCheckJob?.cancel()
         archiveLookupJob?.cancel()
+        giftLookupJob?.cancel()
         _archiveLookupState.value = ArchiveLookupState.Idle
+        _giftLookupState.value = GiftLookupState.Idle
 
         if (cleanedUrl.isBlank() || !UrlSecurityValidator.isSafeHttpUrl(cleanedUrl)) {
             _accessAssessment.value = null
@@ -279,16 +300,24 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     /**
-     * User-triggered two-stage archival lookup across all 4 curated trust-ordered providers.
-     * Never invoked automatically during cleaning to protect user privacy.
+     * Unified recovery trigger: searches all 4 trust-ranked archives AND (when the publisher
+     * supports subscriber gift links and the URL isn't already gifted) searches Bluesky, HN & Reddit
+     * concurrently for shared gift links.
      */
     fun searchArchivesForCurrentLink() {
         val cleanedUrl = _cleanResult.value?.cleanedUrl?.trim().orEmpty()
         if (cleanedUrl.isEmpty() || !UrlSecurityValidator.isSafeHttpUrl(cleanedUrl)) {
             viewModelScope.launch {
-                _uiEvents.emit(UiEvent.ShowToast("No valid HTTP/HTTPS link to search in archives"))
+                _uiEvents.emit(UiEvent.ShowToast("No valid HTTP/HTTPS link to search"))
             }
             return
+        }
+
+        // Launch shared gift-link discovery concurrently when publisher supports gifting
+        val profile = GiftPublisherRegistry.findProfileForUrl(cleanedUrl)
+        val alreadyGifted = _accessAssessment.value?.alreadyHasGiftToken == true
+        if (profile != null && !alreadyGifted) {
+            searchGiftLinksForCurrentLink()
         }
 
         archiveLookupJob?.cancel()
@@ -325,6 +354,149 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             if (_cleanResult.value?.cleanedUrl == cleanedUrl) {
                 _archiveLookupState.value = ArchiveLookupState.Completed(cleanedUrl, finalResults)
             }
+        }
+    }
+
+    /**
+     * Searches Bluesky, Hacker News, and Reddit concurrently for subscriber-shared gift links
+     * matching the current article, cleans tracking parameters while preserving the gift token,
+     * and live-verifies that discovered gift links have not expired.
+     */
+    fun searchGiftLinksForCurrentLink() {
+        val cleanedUrl = _cleanResult.value?.cleanedUrl?.trim().orEmpty()
+        val profile = GiftPublisherRegistry.findProfileForUrl(cleanedUrl) ?: return
+        val detectedTitle = _accessAssessment.value?.detectedTitle
+        val webSearchLinks = GiftPublisherRegistry.buildWebSearchHandoffLinks(cleanedUrl, profile, detectedTitle)
+
+        giftLookupJob?.cancel()
+        val initialReports = GiftSourcePlatform.entries
+            .sortedBy { it.rank }
+            .map { platform ->
+                GiftSourceReport(
+                    platform = platform,
+                    status = GiftSourceScanStatus.CHECKING,
+                    shortStatusLabel = "SCANNING...",
+                    detail = "Searching ${platform.displayName} for ${profile.displayName} gift links..."
+                )
+            }
+
+        _giftLookupState.value = GiftLookupState.Searching(
+            targetUrl = cleanedUrl,
+            publisherName = profile.displayName,
+            sourceReports = initialReports,
+            candidates = emptyList(),
+            webSearchLinks = webSearchLinks
+        )
+
+        giftLookupJob = viewModelScope.launch {
+            val outcome = GiftLinkDiscoveryEngine.discoverGiftLinks(
+                targetUrl = cleanedUrl,
+                profile = profile,
+                detectedTitle = detectedTitle,
+                blueskyJwtProvider = { forceRefresh ->
+                    blueskyCredentialsStore.getValidAccessJwt(forceRefresh = forceRefresh)
+                },
+                onSourceReportUpdate = { report ->
+                    _giftLookupState.update { current ->
+                        if (current is GiftLookupState.Searching && current.targetUrl == cleanedUrl) {
+                            val updatedReports = current.sourceReports
+                                .map { existing ->
+                                    if (existing.platform == report.platform) report else existing
+                                }
+                                .sortedBy { it.platform.rank }
+                            current.copy(sourceReports = updatedReports)
+                        } else {
+                            current
+                        }
+                    }
+                },
+                onCandidatesUpdate = { updatedCandidates ->
+                    _giftLookupState.update { current ->
+                        if (current is GiftLookupState.Searching && current.targetUrl == cleanedUrl) {
+                            current.copy(candidates = updatedCandidates)
+                        } else {
+                            current
+                        }
+                    }
+                }
+            )
+            if (_cleanResult.value?.cleanedUrl == cleanedUrl) {
+                _giftLookupState.value = GiftLookupState.Completed(
+                    targetUrl = cleanedUrl,
+                    publisherName = profile.displayName,
+                    sourceReports = outcome.sourceReports,
+                    candidates = outcome.candidates,
+                    webSearchLinks = webSearchLinks
+                )
+            }
+        }
+    }
+
+    fun copyGiftLink(candidate: GiftLinkCandidate) {
+        if (!UrlSecurityValidator.isSafeHttpUrl(candidate.giftUrl)) return
+        val context = getApplication<Application>()
+        val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+        clipboard.setPrimaryClip(ClipData.newPlainText("ZnepLinkCleaner Gift Link", candidate.giftUrl))
+        viewModelScope.launch {
+            _uiEvents.emit(
+                UiEvent.LinkCopied(
+                    text = candidate.giftUrl,
+                    toastMessage = "Copied clean ${candidate.publisherName} gift link!"
+                )
+            )
+        }
+    }
+
+    fun buildGiftBundleText(candidate: GiftLinkCandidate): String {
+        val cleanedUrl = _cleanResult.value?.cleanedUrl.orEmpty()
+        val assessment = _accessAssessment.value
+        val restrictionType = assessment?.restrictionType ?: AccessRestrictionType.PAYWALL
+        val bestTitle = ArchiveShareFormatter.selectBestTitle(
+            archiveTitle = candidate.extractedTitle,
+            originalProbeTitle = assessment?.detectedTitle
+        )
+        return ArchiveShareFormatter.formatGiftClipboardBundle(
+            originalUrl = cleanedUrl,
+            giftUrl = candidate.giftUrl,
+            publisherName = candidate.publisherName,
+            sourceLabel = candidate.sourcePlatform.displayName,
+            restrictionType = restrictionType,
+            title = bestTitle
+        )
+    }
+
+    fun copyGiftBundle(candidate: GiftLinkCandidate) {
+        if (!UrlSecurityValidator.isSafeHttpUrl(candidate.giftUrl)) return
+        val bundle = buildGiftBundleText(candidate)
+        val context = getApplication<Application>()
+        val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+        clipboard.setPrimaryClip(ClipData.newPlainText("ZnepLinkCleaner Gift Bundle", bundle))
+        viewModelScope.launch {
+            _uiEvents.emit(
+                UiEvent.LinkCopied(
+                    text = bundle,
+                    toastMessage = "Copied original + ${candidate.publisherName} gift link!"
+                )
+            )
+        }
+    }
+
+    fun shareGiftBundle(context: Context, candidate: GiftLinkCandidate) {
+        if (!UrlSecurityValidator.isSafeHttpUrl(candidate.giftUrl)) return
+        shareLink(context, buildGiftBundleText(candidate))
+    }
+
+    fun verifyAndSaveBlueskyCredentials(handle: String, appPassword: String) {
+        viewModelScope.launch {
+            val result = blueskyCredentialsStore.verifyAndSave(handle, appPassword)
+            _uiEvents.emit(UiEvent.ShowToast(result.message))
+        }
+    }
+
+    fun clearBlueskyCredentials() {
+        blueskyCredentialsStore.clearCredentials()
+        viewModelScope.launch {
+            _uiEvents.emit(UiEvent.ShowToast("Bluesky credentials cleared"))
         }
     }
 

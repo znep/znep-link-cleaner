@@ -61,6 +61,8 @@ import com.example.model.AccessAssessment
 import com.example.model.ArchiveCandidate
 import com.example.model.ArchiveLookupState
 import com.example.model.CleanResult
+import com.example.model.GiftLinkCandidate
+import com.example.model.GiftLookupState
 import com.example.ui.SampleType
 import com.example.ui.components.CleanResultCard
 
@@ -72,6 +74,7 @@ fun CleanScreen(
     isFromShareIntent: Boolean,
     accessAssessment: AccessAssessment? = null,
     archiveLookupState: ArchiveLookupState = ArchiveLookupState.Idle,
+    giftLookupState: GiftLookupState = GiftLookupState.Idle,
     onInputChanged: (String) -> Unit,
     onCleanClicked: (String) -> Unit,
     onClearClicked: () -> Unit,
@@ -83,10 +86,15 @@ fun CleanScreen(
     onViewFacebookDetails: () -> Unit = {},
     onExpandShortlinkNow: () -> Unit = {},
     onSearchArchives: () -> Unit = {},
+    onSearchGiftLinksOnly: () -> Unit = {},
     onCopyArchiveBundle: (ArchiveCandidate) -> Unit = {},
     onShareArchiveBundle: (ArchiveCandidate) -> Unit = {},
+    onCopyGiftLink: (GiftLinkCandidate) -> Unit = {},
+    onCopyGiftBundle: (GiftLinkCandidate) -> Unit = {},
+    onShareGiftBundle: (GiftLinkCandidate) -> Unit = {},
     onCopyCheckDetails: (ArchiveCandidate) -> Unit = {},
     onCopyFullTrace: () -> Unit = {},
+    onOpenBlueskySettings: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -428,13 +436,19 @@ fun CleanScreen(
                 onExpandShortlinkNow = onExpandShortlinkNow,
                 accessAssessment = accessAssessment,
                 archiveLookupState = archiveLookupState,
+                giftLookupState = giftLookupState,
                 copiedTextState = copiedTextState,
                 showArchiveSection = UrlSecurityValidator.isSafeHttpUrl(cleanResult.cleanedUrl),
                 onSearchArchives = onSearchArchives,
+                onSearchGiftLinksOnly = onSearchGiftLinksOnly,
                 onCopyArchiveBundle = onCopyArchiveBundle,
                 onShareArchiveBundle = onShareArchiveBundle,
+                onCopyGiftLink = onCopyGiftLink,
+                onCopyGiftBundle = onCopyGiftBundle,
+                onShareGiftBundle = onShareGiftBundle,
                 onCopyCheckDetails = onCopyCheckDetails,
-                onCopyFullTrace = onCopyFullTrace
+                onCopyFullTrace = onCopyFullTrace,
+                onOpenBlueskySettings = onOpenBlueskySettings
             )
         }
 

@@ -167,16 +167,38 @@ object AccessRestrictionDetector {
 
         val host = UrlSecurityValidator.extractHost(trimmed)
         val matchedEntry = findKnownPublisher(host)
+        val giftProfile = GiftPublisherRegistry.findProfileForHost(host)
+        val existingGiftSignature = if (giftProfile != null) {
+            GiftPublisherRegistry.detectGiftSignature(trimmed, giftProfile)
+        } else {
+            null
+        }
         val path = extractPath(trimmed)
+        val isArticlePath = isLikelyArticleOrGatedPath(path)
 
-        if (matchedEntry != null && isLikelyArticleOrGatedPath(path)) {
+        if (existingGiftSignature != null && giftProfile != null && isArticlePath) {
+            return AccessAssessment(
+                targetUrl = trimmed,
+                restrictionType = AccessRestrictionType.NONE,
+                confidence = DetectionConfidence.OFFLINE_LIKELY,
+                signals = listOf("Gift Token Preserved: $existingGiftSignature"),
+                isChecking = !offlineOnlyMode,
+                wasOfflineOnly = offlineOnlyMode,
+                giftPublisherName = giftProfile.displayName,
+                alreadyHasGiftToken = true,
+                detectedGiftParam = existingGiftSignature
+            )
+        }
+
+        if (matchedEntry != null && isArticlePath) {
             return AccessAssessment(
                 targetUrl = trimmed,
                 restrictionType = AccessRestrictionType.PAYWALL,
                 confidence = DetectionConfidence.OFFLINE_LIKELY,
                 signals = listOf("Known Publisher: ${matchedEntry.second}"),
                 isChecking = !offlineOnlyMode,
-                wasOfflineOnly = offlineOnlyMode
+                wasOfflineOnly = offlineOnlyMode,
+                giftPublisherName = giftProfile?.displayName
             )
         }
 
@@ -186,7 +208,8 @@ object AccessRestrictionDetector {
             confidence = DetectionConfidence.OFFLINE_LIKELY,
             signals = emptyList(),
             isChecking = !offlineOnlyMode,
-            wasOfflineOnly = offlineOnlyMode
+            wasOfflineOnly = offlineOnlyMode,
+            giftPublisherName = if (isArticlePath) giftProfile?.displayName else null
         )
     }
 
@@ -401,7 +424,10 @@ object AccessRestrictionDetector {
             signals = signals.toList(),
             detectedTitle = extractedTitle,
             isChecking = false,
-            wasOfflineOnly = false
+            wasOfflineOnly = false,
+            giftPublisherName = offlineBase.giftPublisherName,
+            alreadyHasGiftToken = offlineBase.alreadyHasGiftToken,
+            detectedGiftParam = offlineBase.detectedGiftParam
         )
     }
 

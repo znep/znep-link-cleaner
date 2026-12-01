@@ -65,8 +65,13 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.material.icons.filled.Key
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import com.example.cleaner.GiftPublisherRegistry
 import com.example.cleaner.LinkCleaner
 import com.example.cleaner.UrlExpander
+import com.example.data.BlueskyCredentialState
 import com.example.model.ReleaseHistory
 import com.example.model.ReleaseNote
 
@@ -79,6 +84,7 @@ fun RulesScreen(
     strictMode: Boolean,
     enableFacebookWebView: Boolean,
     offlineOnlyMode: Boolean = false,
+    blueskyCredentialState: BlueskyCredentialState = BlueskyCredentialState(),
     networkTraceCount: Int = 0,
     condensedNetworkTrace: String = "",
     onAutoCopyChanged: (Boolean) -> Unit,
@@ -87,6 +93,8 @@ fun RulesScreen(
     onStrictModeChanged: (Boolean) -> Unit,
     onEnableFacebookWebViewChanged: (Boolean) -> Unit,
     onOfflineOnlyModeChanged: (Boolean) -> Unit = {},
+    onSaveBlueskyCredentials: (String, String) -> Unit = { _, _ -> },
+    onClearBlueskyCredentials: () -> Unit = {},
     onPracticeShare: () -> Unit = {},
     onCopyNetworkTrace: () -> Unit = {},
     onShareNetworkTrace: () -> Unit = {},
@@ -101,6 +109,11 @@ fun RulesScreen(
     var expandedReleaseHistory by remember { mutableStateOf(false) }
     var expandedParams by remember { mutableStateOf(false) }
     var expandedNetworkTrace by remember { mutableStateOf(false) }
+    var expandedBlueskyCredentials by remember { mutableStateOf(false) }
+    var bskyHandleInput by remember(blueskyCredentialState.savedHandle) {
+        mutableStateOf(blueskyCredentialState.savedHandle)
+    }
+    var bskyAppPasswordInput by remember { mutableStateOf("") }
 
     val createTraceFileLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument("text/plain")
@@ -212,6 +225,190 @@ fun RulesScreen(
                         checked = offlineOnlyMode,
                         onCheckedChange = onOfflineOnlyModeChanged
                     )
+                }
+            }
+        }
+
+        // Optional Bluesky Gift Search Credentials (Encrypted On-Device via Android Keystore)
+        item {
+            Card(
+                shape = RoundedCornerShape(20.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("bluesky_credentials_card")
+            ) {
+                Column(modifier = Modifier.padding(16.dp)) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(8.dp))
+                            .clickable { expandedBlueskyCredentials = !expandedBlueskyCredentials }
+                            .padding(vertical = 4.dp)
+                            .testTag("toggle_bluesky_credentials"),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Key,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(20.dp)
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Column {
+                                Text(
+                                    text = "Bluesky Gift Search (Optional)",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                Text(
+                                    text = if (blueskyCredentialState.hasSavedAppPassword) {
+                                        "Encrypted on-device for @${blueskyCredentialState.savedHandle}"
+                                    } else {
+                                        "Public API active · Add App Password if Bluesky returns 403"
+                                    },
+                                    style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
+                                    color = if (blueskyCredentialState.hasSavedAppPassword) {
+                                        MaterialTheme.colorScheme.primary
+                                    } else {
+                                        MaterialTheme.colorScheme.onSurfaceVariant
+                                    }
+                                )
+                            }
+                        }
+                        Icon(
+                            imageVector = if (expandedBlueskyCredentials) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+                            contentDescription = "Toggle Bluesky credentials",
+                            tint = MaterialTheme.colorScheme.outline
+                        )
+                    }
+
+                    AnimatedVisibility(visible = expandedBlueskyCredentials) {
+                        Column(
+                            modifier = Modifier.padding(top = 12.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Text(
+                                text = "ZnepLinkCleaner searches Bluesky, Hacker News & Reddit for shared gift links across ${GiftPublisherRegistry.PROFILES.size} publishers. Bluesky sometimes blocks unauthenticated search with HTTP 403—enter your Bluesky handle and a dedicated App Password (Settings → Privacy & Security → App Passwords in Bluesky; never your main password). Your App Password is encrypted locally via Android Keystore and never logged.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                lineHeight = 17.sp
+                            )
+
+                            OutlinedTextField(
+                                value = bskyHandleInput,
+                                onValueChange = { bskyHandleInput = it },
+                                label = { Text("Bluesky Handle (e.g. alice.bsky.social)") },
+                                singleLine = true,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("bluesky_handle_input"),
+                                shape = RoundedCornerShape(12.dp),
+                                colors = OutlinedTextFieldDefaults.colors(
+                                    focusedBorderColor = MaterialTheme.colorScheme.primary,
+                                    unfocusedBorderColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.5f)
+                                )
+                            )
+
+                            OutlinedTextField(
+                                value = bskyAppPasswordInput,
+                                onValueChange = { bskyAppPasswordInput = it },
+                                label = { Text("Bluesky App Password (xxxx-xxxx-xxxx-xxxx)") },
+                                singleLine = true,
+                                visualTransformation = PasswordVisualTransformation(),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("bluesky_app_password_input"),
+                                shape = RoundedCornerShape(12.dp),
+                                colors = OutlinedTextFieldDefaults.colors(
+                                    focusedBorderColor = MaterialTheme.colorScheme.primary,
+                                    unfocusedBorderColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.5f)
+                                )
+                            )
+
+                            blueskyCredentialState.statusMessage?.let { msg ->
+                                Text(
+                                    text = msg,
+                                    style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
+                                    color = if (blueskyCredentialState.isError) {
+                                        MaterialTheme.colorScheme.error
+                                    } else {
+                                        MaterialTheme.colorScheme.primary
+                                    }
+                                )
+                            }
+
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Button(
+                                    onClick = {
+                                        onSaveBlueskyCredentials(bskyHandleInput, bskyAppPasswordInput)
+                                        bskyAppPasswordInput = ""
+                                    },
+                                    enabled = !blueskyCredentialState.isVerifying &&
+                                        bskyHandleInput.isNotBlank() &&
+                                        bskyAppPasswordInput.isNotBlank(),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .height(48.dp)
+                                        .testTag("save_bluesky_credentials_button"),
+                                    shape = RoundedCornerShape(10.dp),
+                                    colors = ButtonDefaults.buttonColors(
+                                        containerColor = MaterialTheme.colorScheme.primary,
+                                        contentColor = MaterialTheme.colorScheme.onPrimary
+                                    )
+                                ) {
+                                    if (blueskyCredentialState.isVerifying) {
+                                        CircularProgressIndicator(
+                                            modifier = Modifier.size(16.dp),
+                                            strokeWidth = 2.dp,
+                                            color = MaterialTheme.colorScheme.onPrimary
+                                        )
+                                        Spacer(modifier = Modifier.width(8.dp))
+                                        Text(
+                                            text = "VERIFYING...",
+                                            style = MaterialTheme.typography.labelMedium.copy(fontFamily = FontFamily.Monospace),
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                    } else {
+                                        Text(
+                                            text = "[ TEST & SAVE ]",
+                                            style = MaterialTheme.typography.labelMedium.copy(fontFamily = FontFamily.Monospace),
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                    }
+                                }
+
+                                if (blueskyCredentialState.hasSavedAppPassword) {
+                                    OutlinedButton(
+                                        onClick = {
+                                            bskyAppPasswordInput = ""
+                                            onClearBlueskyCredentials()
+                                        },
+                                        modifier = Modifier
+                                            .height(48.dp)
+                                            .testTag("clear_bluesky_credentials_button"),
+                                        shape = RoundedCornerShape(10.dp),
+                                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.5f))
+                                    ) {
+                                        Text(
+                                            text = "Clear",
+                                            style = MaterialTheme.typography.labelMedium.copy(fontFamily = FontFamily.Monospace),
+                                            color = MaterialTheme.colorScheme.onSurface
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
                 }
             }
         }

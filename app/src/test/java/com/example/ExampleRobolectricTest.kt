@@ -5,6 +5,8 @@ import androidx.test.core.app.ApplicationProvider
 import com.example.cleaner.LinkCleaner
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -656,8 +658,8 @@ class ExampleRobolectricTest {
     @Test
     fun `verify full release notes history completeness and prompts`() {
         val releases = com.example.model.ReleaseHistory.RELEASES
-        assertEquals(27, releases.size)
-        assertEquals("27.0", releases.first().version)
+        assertEquals(28, releases.size)
+        assertEquals("28.0", releases.first().version)
         assertEquals("1.0.0", releases.last().version)
         assertEquals("https://github.com/znep/znep-link-cleaner", com.example.model.ReleaseHistory.GITHUB_REPO_URL)
         assertTrue(releases.all { it.highlights.isNotEmpty() })
@@ -687,5 +689,155 @@ class ExampleRobolectricTest {
                 }
             }
         }
+    }
+
+    @Test
+    fun `link cleaner preserves publisher gift tokens even in strict mode while stripping share trackers`() {
+        val nytGift = "https://www.nytimes.com/2026/04/12/technology/ai-chips.html?unlocked_article_code=1.ABC.xyz987&smid=url-share&utm_source=bsky"
+        val nytCleaned = LinkCleaner.cleanSingleUrl(nytGift, keepAmazonAffiliate = false, strictMode = true)
+        assertTrue(nytCleaned.cleanedUrl.contains("unlocked_article_code=1.ABC.xyz987"))
+        assertFalse(nytCleaned.cleanedUrl.contains("smid="))
+        assertFalse(nytCleaned.cleanedUrl.contains("utm_source="))
+
+        val wapoGift = "https://www.washingtonpost.com/technology/2026/04/12/chips/?pwapi_token=eyJ0eXAiOiJKV1Qi&wpisrc=nl_tech&utm_campaign=share"
+        val wapoCleaned = LinkCleaner.cleanSingleUrl(wapoGift, keepAmazonAffiliate = false, strictMode = true)
+        assertTrue("pwapi_token must survive strict mode", wapoCleaned.cleanedUrl.contains("pwapi_token=eyJ0eXAiOiJKV1Qi"))
+        assertFalse(wapoCleaned.cleanedUrl.contains("wpisrc="))
+        assertFalse(wapoCleaned.cleanedUrl.contains("utm_campaign="))
+
+        val wsjGift = "https://www.wsj.com/tech/ai-story-abc123?st=XyZ789&reflink=desktopwebshare_permalink&mod=hp_lead_pos1"
+        val wsjCleaned = LinkCleaner.cleanSingleUrl(wsjGift, keepAmazonAffiliate = false, strictMode = true)
+        assertTrue("WSJ st token must survive strict mode", wsjCleaned.cleanedUrl.contains("st=XyZ789"))
+        assertFalse(wsjCleaned.cleanedUrl.contains("reflink="))
+        assertFalse(wsjCleaned.cleanedUrl.contains("mod="))
+
+        // AccessRestrictionDetector should detect gift-supported publishers and recognize already-gifted links
+        val lockedNyt = com.example.cleaner.AccessRestrictionDetector.assessOffline(
+            "https://www.nytimes.com/2026/04/12/technology/ai-chips.html"
+        )
+        assertTrue(lockedNyt.supportsGiftLinks)
+        assertFalse(lockedNyt.alreadyHasGiftToken)
+        assertEquals("The New York Times", lockedNyt.giftPublisherName)
+
+        val unlockedNyt = com.example.cleaner.AccessRestrictionDetector.assessOffline(nytCleaned.cleanedUrl)
+        assertTrue(unlockedNyt.supportsGiftLinks)
+        assertTrue(unlockedNyt.alreadyHasGiftToken)
+        assertEquals("unlocked_article_code", unlockedNyt.detectedGiftParam)
+    }
+
+    @Test
+    fun `gift publisher registry enforces exact article matching and rejects lookalike phishing domains`() {
+        val target = "https://www.nytimes.com/2026/04/12/technology/ai-chips.html"
+        val profile = com.example.cleaner.GiftPublisherRegistry.findProfileForUrl(target)
+        assertNotNull(profile)
+
+        val validGift = "https://www.nytimes.com/2026/04/12/technology/ai-chips.html?unlocked_article_code=1.ABC.999"
+        val wrongArticleGift = "https://www.nytimes.com/2026/04/12/technology/other-story.html?unlocked_article_code=1.ABC.999"
+        val phishingLookalike = "https://nytimes.com.evil.example/2026/04/12/technology/ai-chips.html?unlocked_article_code=1.ABC.999"
+        val noTokenUrl = "https://www.nytimes.com/2026/04/12/technology/ai-chips.html?smid=url-share"
+
+        assertEquals("unlocked_article_code", com.example.cleaner.GiftPublisherRegistry.detectGiftSignature(validGift, profile!!))
+        assertNull(com.example.cleaner.GiftPublisherRegistry.detectGiftSignature(noTokenUrl, profile))
+        assertTrue(com.example.cleaner.GiftPublisherRegistry.matchesTargetArticle(validGift, target, profile))
+        assertFalse(com.example.cleaner.GiftPublisherRegistry.matchesTargetArticle(wrongArticleGift, target, profile))
+        assertFalse(com.example.cleaner.GiftPublisherRegistry.matchesTargetArticle(phishingLookalike, target, profile))
+
+        val handoffs = com.example.cleaner.GiftPublisherRegistry.buildWebSearchHandoffLinks(target, profile, "AI Chips Story")
+        assertEquals(3, handoffs.size)
+        assertTrue(handoffs.any { it.url.startsWith("https://bsky.app/search?q=") })
+        assertTrue(handoffs.any { it.url.startsWith("https://www.google.com/search?q=") })
+        assertTrue(handoffs.any { it.url.startsWith("https://duckduckgo.com/?q=") })
+    }
+
+    @Test
+    fun `gift link discovery parses bluesky hn reddit json and classifies expired vs unlocked html`() {
+        val bskyJson = """
+            {
+              "posts": [
+                {
+                  "uri": "at://did:plc:abc/app.bsky.feed.post/3ktest123",
+                  "author": { "handle": "alice.bsky.social" },
+                  "record": {
+                    "text": "Gift link to the NYT piece!",
+                    "createdAt": "2026-04-12T18:22:00.000Z",
+                    "facets": [
+                      {
+                        "features": [
+                          { "uri": "https://www.nytimes.com/2026/04/12/technology/ai-chips.html?unlocked_article_code=1.BSKY.111&smid=url-share" }
+                        ]
+                      }
+                    ]
+                  }
+                }
+              ]
+            }
+        """.trimIndent()
+        val bskyMentions = com.example.cleaner.GiftLinkDiscoveryEngine.parseBlueskyPostsJson(bskyJson)
+        assertEquals(1, bskyMentions.size)
+        assertEquals("@alice.bsky.social", bskyMentions.first().authorLabel)
+        assertEquals("https://bsky.app/profile/alice.bsky.social/post/3ktest123", bskyMentions.first().sourcePostUrl)
+        assertTrue(bskyMentions.first().candidateUrls.first().contains("unlocked_article_code=1.BSKY.111"))
+
+        val hnJson = """
+            {
+              "hits": [
+                {
+                  "objectID": "41234567",
+                  "author": "pgfan",
+                  "created_at": "2026-04-12T19:00:00Z",
+                  "comment_text": "Here is a gift link: https:&#x2F;&#x2F;www.nytimes.com&#x2F;2026&#x2F;04&#x2F;12&#x2F;technology&#x2F;ai-chips.html?unlocked_article_code=1.HN.222&amp;smid=url-share"
+                }
+              ]
+            }
+        """.trimIndent()
+        val hnMentions = com.example.cleaner.GiftLinkDiscoveryEngine.parseHackerNewsHitsJson(hnJson)
+        assertEquals(1, hnMentions.size)
+        assertEquals("https://news.ycombinator.com/item?id=41234567", hnMentions.first().sourcePostUrl)
+        assertTrue(hnMentions.first().candidateUrls.first().contains("unlocked_article_code=1.HN.222"))
+
+        val redditCommentsJson = """
+            [
+              { "data": { "children": [] } },
+              {
+                "data": {
+                  "children": [
+                    {
+                      "kind": "t1",
+                      "data": {
+                        "subreddit": "technology",
+                        "permalink": "/r/technology/comments/abc/title/def/",
+                        "body": "Gift article: https://www.nytimes.com/2026/04/12/technology/ai-chips.html?unlocked_article_code=1.REDDIT.333"
+                      }
+                    }
+                  ]
+                }
+              }
+            ]
+        """.trimIndent()
+        val redditMentions = com.example.cleaner.GiftLinkDiscoveryEngine.parseRedditCommentsJson(
+            redditCommentsJson,
+            "/r/technology/comments/abc/title/"
+        )
+        assertEquals(1, redditMentions.size)
+        assertEquals("r/technology", redditMentions.first().authorLabel)
+        assertTrue(redditMentions.first().candidateUrls.first().contains("unlocked_article_code=1.REDDIT.333"))
+
+        // HTML verification: expired gift link vs unlocked full article
+        val expiredHtml = "<html><head><title>NYT</title></head><body><div>This gift article has expired. Subscribe to continue reading.</div></body></html>"
+        val expiredEval = com.example.cleaner.GiftLinkDiscoveryEngine.evaluateGiftHtml(expiredHtml)
+        assertEquals(com.example.model.GiftValidationStatus.EXPIRED_OR_LOCKED, expiredEval.status)
+
+        val unlockedHtml = buildString {
+            append("<html><head><title>Next-Gen Optical Chips</title></head><body><article>")
+            for (idx in 1..10) {
+                append(
+                    "<p>Section $idx: Engineers across major semiconductor foundries reported substantial architectural gains in next-generation optical interconnects during conference session $idx, highlighting measurable reductions in thermal throttling across dense multi-rack clusters.</p>"
+                )
+            }
+            append("</article></body></html>")
+        }
+        val unlockedEval = com.example.cleaner.GiftLinkDiscoveryEngine.evaluateGiftHtml(unlockedHtml)
+        assertEquals(com.example.model.GiftValidationStatus.VERIFIED_UNLOCKED, unlockedEval.status)
+        assertTrue(unlockedEval.editorialParagraphCount >= 4)
     }
 }

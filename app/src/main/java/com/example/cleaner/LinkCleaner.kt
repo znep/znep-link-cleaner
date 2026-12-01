@@ -788,16 +788,42 @@ object LinkCleaner {
             }
         }
 
-        // New York Times share & navigation telemetry (explicitly preserves unlocked_article_code gift links)
-        if (host.contains("nytimes.com")) {
-            if (paramName == "unlocked_article_code") {
-                return false
-            }
+        // Protect publisher subscriber gift-article unlock tokens across all cleaning modes (including Strict Mode)
+        if (GiftPublisherRegistry.isProtectedGiftParam(host, paramName, paramValue)) {
+            return false
+        }
+
+        // New York Times / The Athletic share & navigation telemetry
+        if (host.contains("nytimes.com") || host.contains("theathletic.com")) {
             if (paramName == "smtyp" || paramName == "smprod" || paramName == "smid" ||
                 paramName == "ugrp" || paramName == "te" || paramName == "nl" ||
                 paramName == "module" || paramName == "pgtype" || paramName == "action" ||
                 paramName == "region" || paramName == "variant" || paramName == "user_id"
             ) {
+                return true
+            }
+        }
+
+        // News publisher share & referral tracking tokens (gift tokens already protected above)
+        if (host.contains("wsj.com") || host.contains("barrons.com")) {
+            if (paramName == "reflink" || paramName == "mod" || paramName.startsWith("gaa_")) {
+                return true
+            }
+        }
+        if (host.contains("washingtonpost.com")) {
+            if (paramName == "wpisrc" || paramName == "wpmk" || paramName == "itid" || paramName == "tid") {
+                return true
+            }
+        }
+        if (host.contains("bloomberg.com")) {
+            if (paramName == "sref" || paramName == "srnd" || paramName == "leadsource" || paramName == "embedded-checkout") {
+                return true
+            }
+        }
+        if (host.contains("theatlantic.com") || host.contains("newyorker.com") ||
+            host.contains("wired.com") || host.contains("vanityfair.com")
+        ) {
+            if (paramName == "mbid" || paramName == "social_type" || paramName == "referral") {
                 return true
             }
         }
