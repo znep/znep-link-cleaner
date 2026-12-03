@@ -840,4 +840,12 @@ class ExampleRobolectricTest {
         assertEquals(com.example.model.GiftValidationStatus.VERIFIED_UNLOCKED, unlockedEval.status)
         assertTrue(unlockedEval.editorialParagraphCount >= 4)
     }
+
+    @Test
+    fun `generated build_time asset is bundled with UTC timestamp format`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val buildTime = context.assets.open("build_time.txt").bufferedReader().use { it.readText().trim() }
+        val expectedPattern = Regex("""^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2} UTC$""")
+        assertTrue("Unexpected build_time.txt format: $buildTime", expectedPattern.matches(buildTime))
+    }
 }

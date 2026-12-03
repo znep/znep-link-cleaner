@@ -1078,6 +1078,12 @@ fun RulesScreen(
         // Version & Build Time Information Card
         item {
             val uriHandler = androidx.compose.ui.platform.LocalUriHandler.current
+            val aboutContext = androidx.compose.ui.platform.LocalContext.current
+            val buildTimeText = remember(aboutContext) {
+                runCatching {
+                    aboutContext.assets.open("build_time.txt").bufferedReader().use { it.readText().trim() }
+                }.getOrNull()?.takeIf { it.isNotBlank() } ?: com.example.BuildConfig.BUILD_TIME
+            }
             Card(
                 shape = RoundedCornerShape(18.dp),
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f)),
@@ -1109,7 +1115,7 @@ fun RulesScreen(
                     )
                     Spacer(modifier = Modifier.height(2.dp))
                     Text(
-                        text = "Build Time: ${com.example.BuildConfig.BUILD_TIME}",
+                        text = "Build Time: $buildTimeText",
                         style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )

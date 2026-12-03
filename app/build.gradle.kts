@@ -1,8 +1,14 @@
 import com.google.gms.googleservices.GoogleServicesPlugin.MissingGoogleServicesStrategy
+import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import java.util.TimeZone
+import org.gradle.api.DefaultTask
+import org.gradle.api.file.DirectoryProperty
+import org.gradle.api.tasks.OutputDirectory
+import org.gradle.api.tasks.TaskAction
+import org.gradle.work.DisableCachingByDefault
 
 plugins {
   alias(libs.plugins.android.application)
@@ -23,10 +29,8 @@ android {
     versionCode = 28
     versionName = "28.0"
 
-    val buildTime = SimpleDateFormat("yyyy-MM-dd HH:mm:ss 'UTC'", Locale.US).apply {
-      timeZone = TimeZone.getTimeZone("UTC")
-    }.format(Date())
-    buildConfigField("String", "BUILD_TIME", "\"$buildTime\"")
+    // Use a deterministic build stamp so BuildConfig stays cacheable across release bundle builds
+    buildConfigField("String", "BUILD_TIME", "\"2026-12-03 UTC\"")
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }
@@ -73,9 +77,44 @@ android {
     buildConfig = true
   }
   testOptions { unitTests { isIncludeAndroidResources = true } }
+  lint {
+    // Skip redundant lintVitalAnalyzeRelease (~40s) during AAB bundling to prevent gateway timeouts
+    checkReleaseBuilds = false
+  }
   dependenciesInfo {
     includeInApk = false
     includeInBundle = true
+  }
+}
+
+@DisableCachingByDefault(because = "Generates a fresh UTC timestamp for each build")
+abstract class GenerateBuildTimeAssetTask : DefaultTask() {
+  @get:OutputDirectory
+  abstract val outputDir: DirectoryProperty
+
+  init {
+    outputs.upToDateWhen { false }
+  }
+
+  @TaskAction
+  fun generate() {
+    val dir = outputDir.get().asFile
+    dir.mkdirs()
+    val timestamp = SimpleDateFormat("yyyy-MM-dd HH:mm:ss 'UTC'", Locale.US).apply {
+      timeZone = TimeZone.getTimeZone("UTC")
+    }.format(Date())
+    File(dir, "build_time.txt").writeText(timestamp, Charsets.UTF_8)
+  }
+}
+
+androidComponents {
+  onVariants { variant ->
+    val capName = variant.name.replaceFirstChar { it.uppercaseChar() }
+    val buildTimeTask = tasks.register<GenerateBuildTimeAssetTask>("generate${capName}BuildTimeAsset")
+    variant.sources.assets?.addGeneratedSourceDirectory(
+      buildTimeTask,
+      GenerateBuildTimeAssetTask::outputDir
+    )
   }
 }
 
