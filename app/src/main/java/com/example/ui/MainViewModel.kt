@@ -725,7 +725,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             SampleType.FACEBOOK_META ->
                 "https://www.facebook.com/share/p/18V4XJ9abc/?mibextid=wwXIfr"
             SampleType.INSTAGRAM ->
-                "https://www.instagram.com/reel/DC123456789/?igsh=MTNmeXFuZzF3ejJveA==&exln=MTNmeXFuZzF3ejJveA==&obrf=1"
+                "https://www.instagram.com/reel/DC123456789/?igsh=MTNmeXFuZzF3ejJveA==&knvt=MTNmeXFuZzF3ejJveA==&exln=MTNmeXFuZzF3ejJveA==&obrf=1"
             SampleType.AMAZON ->
                 "https://www.amazon.com/Apple-AirPods-Wireless-Earbuds-Charging/dp/B08N5WRWNW/ref=sr_1_1?crid=289EHQ99W&keywords=airpods&qid=1680000000&sprefix=airp%2Caps%2C120&sr=8-1&tag=affiliate-20&linkCode=ll1"
             SampleType.YOUTUBE ->

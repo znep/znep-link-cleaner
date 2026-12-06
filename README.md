@@ -1,4 +1,4 @@
-# ZnepLinkCleaner (`com.znep.linkcleaner`) — v28.0 (Build 28)
+# ZnepLinkCleaner (`com.znep.linkcleaner`) — v29.0 (Build 29)
 
 > **[ VIBE-CODED PROOF OF CONCEPT ]**
 > **ZnepLinkCleaner** is a 100% vibe-coded proof of concept Android application and web portal ([https://linkcleaner.znep.com](https://linkcleaner.znep.com)) with public source & prompt-tracked Git history at **[https://github.com/znep/znep-link-cleaner](https://github.com/znep/znep-link-cleaner)**. Built iteratively through natural-language prompts in Google AI Studio, every prompt that modified the application and its corresponding changes are permanently recorded in each separate Git commit message, this `README.md`, `CHANGELOG.md`, `ReleaseNotes.kt`, the in-app **Protection / Rules** tab, and on the public web portal (`index.html` & `repo.html`).
@@ -6,14 +6,25 @@
 ---
 
 ## Standing Maintenance Rules (Mandatory)
-1. **Always Include Full Release History & Prompts**: Every modification to the app must add a new version entry to `ReleaseNotes.kt`, `README.md`, `CHANGELOG.md`, `download_portal/index.html`, and `download_portal/repo.html`, including the exact `userPrompt` that triggered the change, while preserving all prior releases (`v1.0.0` – `v28.0`+).
+1. **Always Include Full Release History & Prompts**: Every modification to the app must add a new version entry to `ReleaseNotes.kt`, `README.md`, `CHANGELOG.md`, `download_portal/index.html`, and `download_portal/repo.html`, including the exact `userPrompt` that triggered the change, while preserving all prior releases (`v1.0.0` – `v29.0`+).
 2. **Preserve Vibe-Coded Proof of Concept Messaging**: Maintain clear messaging in the app, GitHub repository, and web portal that this project is a vibe-coded proof of concept.
 3. **Host Public Web Portal on GitHub Pages (Zero-Token GitHub Actions)**: Serve `https://linkcleaner.znep.com` directly via GitHub Pages and GitHub Releases automated by `.github/workflows/release-and-pages.yml` (no local container web server or container PAT), with the portal APK download linking directly to `ZnepLinkCleaner-v<version>.apk`.
 4. **Public GitHub Repo (`https://github.com/znep/znep-link-cleaner`) & Automated Prompt-Tracked Releases**: Pushing `main` triggers GitHub Actions to auto-extract the latest `User Prompt:` and `Changes:` from `ReleaseNotes.kt`, create the annotated `v<version>` tag, compile and upload `ZnepLinkCleaner-v<version>.apk`, `ZnepLinkCleaner.bundle`, `ZnepLinkCleaner-git.zip`, and `ZnepLinkCleaner-v<version>-source.zip` to GitHub Releases, refresh `git_commits.json`, and deploy `https://linkcleaner.znep.com`.
 
 ---
 
-## Complete Release Notes & Vibe-Coding Prompt History (`v1.0.0` – `v28.0`)
+## Complete Release Notes & Vibe-Coding Prompt History (`v1.0.0` – `v29.0`)
+
+### `v29.0` (Build 29) — December 6, 2026
+**Instagram Media Permalink Sanitization (`knvt` & Rotating 4-Letter Tokens), `threads.com` Support & Expanded Cross-Platform Tracker Rules**
+- **User Prompt**:
+  > *"Instagram reel links should have the knvt param stripped.  What others are missing too? [Selected: Strip all query params on Instagram media paths except img_index; Meta, Instagram, and threads.com share tokens (knvt, ig_rid, funlid); TikTok, YouTube, and Spotify share params (is_copy_url, ab_channel, pt, pi); Ad click IDs and marketing trackers (Pinterest epik, Snapchat sccid, Taboola, Klaviyo, Yahoo); Google Search copy-link telemetry (ved, ei, sxsrf, sca_esv, uact)]"*
+- **Changes**:
+  - Added path-aware Instagram media permalink sanitization (`/reel/`, `/reels/`, `/p/`, `/tv/`) that strips all query parameters except `img_index` (preserving multi-photo carousel slide deep-links while automatically defeating `knvt` and any future 4-letter rotating Meta telemetry keys).
+  - Added `knvt`, `ig_rid`, `ig_mid`, `ig_web_copy_link`, `ig_web_button_share_sheet`, `funlid`, and `source_surface` to `KNOWN_TRACKING_PARAMS` and Instagram host rules, plus `threads.com` domain parity alongside `threads.net`.
+  - Expanded TikTok, YouTube, and Spotify share parameter coverage (`is_copy_url`, `enter_from`, `enter_method`, `social_share_type`, `share_author_id`, `sec_user_id`, `timestamp`, `user_id`, `ab_channel`, `attr_tag`, `pt`, `pi`, `dl_branch`).
+  - Added Google Search copy-link telemetry parameters (`ved`, `ei`, `sxsrf`, `sca_esv`, `uact`, `gws_rd`) and major ad click-ID / marketing trackers (Pinterest `epik`, Snapchat `sccid`, Nextdoor `ndclid`, Taboola `tblci`, Outbrain `dicbo` & `obOrigUrl`, Klaviyo `_kx` & `_ke`, and Yahoo `guccounter`, `guce_referrer` & `guce_referrer_sig`).
+  - Introduced `HOST_SCOPED_ONLY_PARAMS` guard for short generic parameter names (`pt`, `pi`, `ved`, `ei`, `uact`, `timestamp`, `user_id`) so they are documented in the Rule Dictionary and stripped on their target platforms without risking false positives on arbitrary domains.
 
 ### `v28.0` (Build 28) — December 1, 2026
 **Shared Gift Link Discovery (Bluesky, Hacker News & Reddit), Live Unlocked Verification, Encrypted Optional Bluesky App Password & Gift-Token Cleaner Protection**

@@ -19,8 +19,28 @@ object LinkCleaner {
         RegexOption.IGNORE_CASE
     )
 
+    private val INSTAGRAM_MEDIA_PATH_REGEX = Regex(
+        """^/(?:[A-Za-z0-9._-]+/)?(?:reel|reels|p|tv)/[A-Za-z0-9_-]+/?$""",
+        RegexOption.IGNORE_CASE
+    )
+
+    /**
+     * Short or generic parameter names that are cataloged in [KNOWN_TRACKING_PARAMS] for
+     * forensic badge attribution and the Rule Dictionary, but are only stripped when matched
+     * on their respective platform hosts.
+     */
+    private val HOST_SCOPED_ONLY_PARAMS = setOf(
+        "ved",
+        "ei",
+        "uact",
+        "pt",
+        "pi",
+        "timestamp",
+        "user_id"
+    )
+
     val KNOWN_TRACKING_PARAMS = mapOf(
-        // Google / Marketing
+        // Google / Marketing & Search
         "utm_source" to ("Google / Marketing" to "Identifies advertiser or site sending traffic"),
         "utm_medium" to ("Google / Marketing" to "Identifies marketing medium (e.g. cpc, email, banner)"),
         "utm_campaign" to ("Google / Marketing" to "Identifies specific product campaign"),
@@ -39,8 +59,14 @@ object LinkCleaner {
         "_ga" to ("Google Analytics" to "Google Analytics client persistent ID"),
         "_gl" to ("Google Analytics" to "Cross-domain linking identifier"),
         "gs_l" to ("Google Search" to "Google search telemetry token"),
+        "ved" to ("Google Search" to "Google Search result click and share tracking token"),
+        "ei" to ("Google Search" to "Google Search session event identifier"),
+        "sxsrf" to ("Google Search" to "Google Search cross-request state and session tracking token"),
+        "sca_esv" to ("Google Search" to "Google Search client experiment version tracking token"),
+        "uact" to ("Google Search" to "Google Search user action telemetry parameter"),
+        "gws_rd" to ("Google Search" to "Google Web Server country redirect tracking parameter"),
 
-        // Meta (Facebook & Instagram)
+        // Meta (Facebook, Instagram & Threads)
         "fbclid" to ("Meta / Facebook" to "Facebook Click Identifier for user profiling"),
         "mibextid" to ("Meta / Facebook" to "Mobile in-app browser external share tracker"),
         "rdid" to ("Meta / Facebook" to "Referral device telemetry token"),
@@ -62,6 +88,7 @@ object LinkCleaner {
         "_rdr" to ("Meta / Facebook" to "Facebook redirect routing flag"),
         "igshid" to ("Instagram" to "Instagram unique user share identifier"),
         "igsh" to ("Instagram" to "Instagram short share telemetry token"),
+        "knvt" to ("Instagram / Meta" to "Instagram Reel and post share telemetry token"),
         "exln" to ("Instagram / Meta" to "Instagram external link share and user session tracking token"),
         "obrf" to ("Instagram / Meta" to "Instagram off-platform browse referral tag"),
         "vrfl" to ("Instagram / Meta" to "Instagram verification referral link token"),
@@ -69,6 +96,12 @@ object LinkCleaner {
         "cplk" to ("Instagram / Meta" to "Instagram copy link session tracker"),
         "dlrf" to ("Instagram / Meta" to "Instagram direct link referral tracker"),
         "mdxt" to ("Instagram / Meta" to "Instagram media external tracking token"),
+        "ig_rid" to ("Instagram / Meta" to "Instagram request and recommendation tracking identifier"),
+        "ig_mid" to ("Instagram / Meta" to "Instagram machine/device session identifier"),
+        "ig_web_copy_link" to ("Instagram / Meta" to "Instagram web copy-link share tracking parameter"),
+        "ig_web_button_share_sheet" to ("Instagram / Meta" to "Instagram web share-sheet attribution flag"),
+        "funlid" to ("Instagram / Meta" to "Instagram funnel session tracking identifier"),
+        "source_surface" to ("Instagram / Meta" to "Instagram share origin surface telemetry tag"),
         "__coig_restricted" to ("Instagram / Meta" to "Instagram cross-origin cookie tracking parameter"),
         "btag" to ("Instagram / Meta" to "Meta browser tracking tag"),
         "xmt" to ("Meta / Threads" to "Meta Threads / Instagram cross-app share telemetry token"),
@@ -80,12 +113,20 @@ object LinkCleaner {
         "tt_medium" to ("TikTok" to "TikTok marketing medium"),
         "tt_content" to ("TikTok" to "TikTok campaign variant tag"),
         "is_from_webapp" to ("TikTok" to "Device source telemetry"),
+        "is_copy_url" to ("TikTok" to "TikTok copy-link action tracking flag"),
         "sender_device" to ("TikTok" to "Sender device type fingerprint"),
         "share_app_id" to ("TikTok" to "Shared client ID"),
         "share_item_id" to ("TikTok" to "Shared item tracking identifier"),
         "share_link_id" to ("TikTok" to "Unique share link tracking token"),
+        "share_author_id" to ("TikTok" to "TikTok shared creator tracking identifier"),
+        "social_share_type" to ("TikTok" to "TikTok external share target telemetry parameter"),
+        "enter_from" to ("TikTok" to "TikTok navigation origin surface tracker"),
+        "enter_method" to ("TikTok" to "TikTok share or click entry method tracker"),
         "checksum" to ("TikTok" to "Payload verification telemetry"),
         "sec_uid" to ("TikTok" to "Encrypted user tracking ID"),
+        "sec_user_id" to ("TikTok" to "TikTok encrypted user profile tracking identifier"),
+        "user_id" to ("TikTok" to "TikTok sharer user identifier"),
+        "timestamp" to ("TikTok" to "TikTok share generation timestamp tracker"),
         "ug_source" to ("TikTok" to "User growth referral campaign"),
         "ugbiz_name" to ("TikTok" to "Business analytics tag"),
         "u_code" to ("TikTok" to "TikTok user profile share tracking code"),
@@ -105,10 +146,15 @@ object LinkCleaner {
         "embeds_referring_euri" to ("Media Telemetry" to "External embedding referrer domain"),
         "embeds_referring_origin" to ("Media Telemetry" to "External embedding origin domain"),
         "pp" to ("Media Telemetry" to "Playlist / preview telemetry"),
+        "ab_channel" to ("YouTube Telemetry" to "YouTube channel attribution tracking parameter"),
+        "attr_tag" to ("YouTube Telemetry" to "YouTube share attribution tag"),
         "start_radio" to ("YouTube Telemetry" to "Auto-generated YouTube radio mix session flag"),
         "rv" to ("YouTube Telemetry" to "Related video recommendation tracking token"),
         "nd" to ("Spotify" to "New device redirect token"),
         "context" to ("Spotify" to "Playback context identifier"),
+        "pt" to ("Spotify" to "Spotify promotional share tracking token"),
+        "pi" to ("Spotify" to "Spotify playlist/item share instance tracking identifier"),
+        "dl_branch" to ("Spotify" to "Spotify Branch.io deep-link attribution flag"),
 
         // Amazon & E-Commerce
         "ref_" to ("Amazon" to "Amazon referral tracking code"),
@@ -141,7 +187,7 @@ object LinkCleaner {
         "scm" to ("AliExpress" to "Smart content matching tracking token"),
         "pdp_npi" to ("AliExpress" to "Product detail page new pricing impression tracking"),
 
-        // Microsoft / Bing & Yandex
+        // Microsoft / Bing, Yandex & Ad Network Click IDs
         "msclkid" to ("Microsoft Advertising" to "Bing / Microsoft Click Identifier"),
         "yclid" to ("Yandex" to "Yandex Direct Click Identifier"),
         "ymclid" to ("Yandex" to "Yandex Market Click Identifier"),
@@ -151,11 +197,22 @@ object LinkCleaner {
         "irgwc" to ("Impact Radius" to "Impact gateway click tracking parameter"),
         "sscid" to ("ShareASale" to "ShareASale affiliate tracking identifier"),
         "zanpid" to ("Awin / Zanox" to "Awin affiliate network tracking ID"),
+        "epik" to ("Pinterest Ads" to "Pinterest Click Identifier for conversion attribution"),
+        "sccid" to ("Snapchat Ads" to "Snapchat Click Identifier for ad conversion tracking"),
+        "ndclid" to ("Nextdoor Ads" to "Nextdoor Click Identifier for ad attribution"),
+        "tblci" to ("Taboola" to "Taboola Click Identifier for sponsored content tracking"),
+        "dicbo" to ("Outbrain" to "Outbrain Click Identifier for native ad tracking"),
+        "oborigurl" to ("Outbrain" to "Outbrain original referrer tracking parameter"),
+        "guccounter" to ("Yahoo Telemetry" to "Yahoo consent redirect hop counter parameter"),
+        "guce_referrer" to ("Yahoo Telemetry" to "Yahoo consent redirect origin referrer tracker"),
+        "guce_referrer_sig" to ("Yahoo Telemetry" to "Yahoo consent redirect cryptographic signature tracker"),
 
         // Email & Marketing automation
         "mc_cid" to ("Mailchimp" to "Campaign identifier for subscriber tracking"),
         "mc_eid" to ("Mailchimp" to "Unique recipient email tracking ID"),
         "mkt_tok" to ("Marketo" to "Marketo recipient tracking token"),
+        "_kx" to ("Klaviyo" to "Klaviyo encrypted subscriber tracking token"),
+        "_ke" to ("Klaviyo" to "Klaviyo legacy email recipient tracking token"),
         "vero_id" to ("Vero" to "Vero email subscriber identity token"),
         "vero_conv" to ("Vero" to "Vero conversion action tracking"),
         "wickedid" to ("Wicked Reports" to "Multi-touch marketing tracking ID"),
@@ -609,12 +666,14 @@ object LinkCleaner {
                 paramName = lowerParam,
                 paramValue = firstValue,
                 host = host,
+                path = uri.path.orEmpty(),
                 keepAmazonAffiliate = keepAmazonAffiliate,
                 strictMode = strictMode
             )
 
             if (shouldStrip) {
                 val info = KNOWN_TRACKING_PARAMS[lowerParam]
+                    ?: KNOWN_TRACKING_PARAMS[param]
                     ?: guessParamCategory(lowerParam, host)
                 strippedParams.add(
                     StrippedParam(
@@ -695,14 +754,25 @@ object LinkCleaner {
         )
     }
 
+    fun isInstagramMediaPath(path: String?): Boolean {
+        if (path.isNullOrBlank()) return false
+        return INSTAGRAM_MEDIA_PATH_REGEX.matches(path)
+    }
+
     private fun isTrackingParam(
         paramName: String,
         paramValue: String,
         host: String,
+        path: String,
         keepAmazonAffiliate: Boolean,
         strictMode: Boolean
     ): Boolean {
         if (keepAmazonAffiliate && (paramName == "tag" || paramName == "linkcode")) {
+            return false
+        }
+
+        // Protect publisher subscriber gift-article unlock tokens across all cleaning modes (including Strict Mode)
+        if (GiftPublisherRegistry.isProtectedGiftParam(host, paramName, paramValue)) {
             return false
         }
 
@@ -711,8 +781,24 @@ object LinkCleaner {
             return paramValue.equals("amp", ignoreCase = true)
         }
 
-        if (KNOWN_TRACKING_PARAMS.containsKey(paramName)) {
+        // On Instagram media permalinks (/reel/, /reels/, /p/, /tv/), strip all query parameters
+        // except img_index (which selects a specific carousel slide). This defeats rotating
+        // 4-letter Instagram tracking keys like knvt, exln, obrf, vrfl, etc.
+        if (host.contains("instagram.com") && isInstagramMediaPath(path)) {
+            return paramName != "img_index"
+        }
+
+        if (KNOWN_TRACKING_PARAMS.containsKey(paramName) && paramName !in HOST_SCOPED_ONLY_PARAMS) {
             return true
+        }
+
+        // Google Search copy-link & result telemetry parameters
+        if (host.contains("google.")) {
+            if (paramName == "ved" || paramName == "ei" || paramName == "sxsrf" ||
+                paramName == "sca_esv" || paramName == "uact" || paramName == "gws_rd"
+            ) {
+                return true
+            }
         }
 
         // Twitter / X share ID parameter 's', 't', or 'mx'
@@ -729,20 +815,35 @@ object LinkCleaner {
             }
         }
 
-        // Instagram tracking parameters
+        // Instagram tracking parameters (for non-media paths such as profiles or stories)
         if (host.contains("instagram.com")) {
-            if (paramName == "exln" || paramName == "obrf" || paramName == "vrfl" ||
-                paramName == "srtk" || paramName == "cplk" || paramName == "dlrf" ||
-                paramName == "mdxt" || paramName == "e" || paramName == "__coig_restricted" ||
-                paramName == "btag" || paramName == "igsh" || paramName == "igshid"
+            if (paramName == "knvt" || paramName == "exln" || paramName == "obrf" ||
+                paramName == "vrfl" || paramName == "srtk" || paramName == "cplk" ||
+                paramName == "dlrf" || paramName == "mdxt" || paramName == "ig_rid" ||
+                paramName == "ig_mid" || paramName == "ig_web_copy_link" ||
+                paramName == "ig_web_button_share_sheet" || paramName == "funlid" ||
+                paramName == "source_surface" || paramName == "e" ||
+                paramName == "__coig_restricted" || paramName == "btag" ||
+                paramName == "igsh" || paramName == "igshid"
             ) {
                 return true
             }
         }
 
-        // Threads tracking parameters
-        if (host.contains("threads.net")) {
-            if (paramName == "xmt" || paramName == "slof") {
+        // Threads tracking parameters (threads.com and threads.net)
+        if (host.contains("threads.net") || host.contains("threads.com")) {
+            if (paramName == "xmt" || paramName == "slof" || paramName == "igsh" ||
+                paramName == "igshid" || paramName == "knvt"
+            ) {
+                return true
+            }
+        }
+
+        // Spotify share parameters
+        if (host.contains("spotify.com") || host == "spotify.link") {
+            if (paramName == "pt" || paramName == "pi" || paramName == "dl_branch" ||
+                paramName == "si" || paramName == "nd" || paramName == "context"
+            ) {
                 return true
             }
         }
@@ -768,10 +869,14 @@ object LinkCleaner {
         // TikTok tracking parameters
         if (host.contains("tiktok.com") || host.contains("douyin.com")) {
             if (paramName == "_r" || paramName == "_t" || paramName.startsWith("tt_") ||
-                paramName == "is_from_webapp" || paramName == "sender_device" ||
-                paramName == "share_app_id" || paramName == "share_item_id" ||
-                paramName == "share_link_id" || paramName == "checksum" ||
-                paramName == "sec_uid" || paramName.startsWith("ug_") ||
+                paramName == "is_from_webapp" || paramName == "is_copy_url" ||
+                paramName == "sender_device" || paramName == "share_app_id" ||
+                paramName == "share_item_id" || paramName == "share_link_id" ||
+                paramName == "share_author_id" || paramName == "social_share_type" ||
+                paramName == "enter_from" || paramName == "enter_method" ||
+                paramName == "checksum" || paramName == "sec_uid" ||
+                paramName == "sec_user_id" || paramName == "user_id" ||
+                paramName == "timestamp" || paramName.startsWith("ug_") ||
                 paramName == "u_code" || paramName == "preview_pb" || paramName == "ttclid"
             ) {
                 return true
@@ -786,11 +891,6 @@ object LinkCleaner {
             ) {
                 return true
             }
-        }
-
-        // Protect publisher subscriber gift-article unlock tokens across all cleaning modes (including Strict Mode)
-        if (GiftPublisherRegistry.isProtectedGiftParam(host, paramName, paramValue)) {
-            return false
         }
 
         // New York Times / The Athletic share & navigation telemetry
@@ -859,10 +959,11 @@ object LinkCleaner {
             paramName.startsWith("utm_") -> "Marketing / UTM" to "Marketing campaign telemetry"
             paramName.startsWith("fb_") || host.contains("facebook.com") -> "Meta / Facebook" to "Facebook tracking token"
             host.contains("instagram.com") -> "Instagram / Meta" to "Instagram share and user tracking token"
-            host.contains("threads.net") -> "Meta / Threads" to "Threads share and attribution token"
+            host.contains("threads.net") || host.contains("threads.com") -> "Meta / Threads" to "Threads share and attribution token"
             paramName.startsWith("pf_rd_") || paramName.startsWith("pd_rd_") -> "Amazon Telemetry" to "Amazon recommendation pipeline tracker"
             paramName.startsWith("ga_") || paramName.startsWith("_ga") -> "Google Analytics" to "Google Analytics client tracker"
             host.contains("tiktok.com") -> "TikTok Telemetry" to "TikTok user share tracker"
+            host.contains("spotify.com") -> "Spotify" to "Spotify share tracking parameter"
             host.contains("reddit.com") -> "Reddit Telemetry" to "Reddit share tracking token"
             host.contains("linkedin.com") -> "LinkedIn Telemetry" to "LinkedIn attribution tracking token"
             host.contains("ebay.") -> "eBay Marketing" to "eBay partner and campaign identifier"
