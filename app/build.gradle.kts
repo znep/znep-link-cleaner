@@ -26,11 +26,11 @@ android {
     applicationId = "com.znep.linkcleaner"
     minSdk = 24
     targetSdk = 36
-    versionCode = 28
-    versionName = "28.0"
+    versionCode = 29
+    versionName = "29.0"
 
     // Use a deterministic build stamp so BuildConfig stays cacheable across release bundle builds
-    buildConfigField("String", "BUILD_TIME", "\"2026-12-03 UTC\"")
+    buildConfigField("String", "BUILD_TIME", "\"2026-12-06 UTC\"")
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }

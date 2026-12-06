@@ -658,8 +658,8 @@ class ExampleRobolectricTest {
     @Test
     fun `verify full release notes history completeness and prompts`() {
         val releases = com.example.model.ReleaseHistory.RELEASES
-        assertEquals(28, releases.size)
-        assertEquals("28.0", releases.first().version)
+        assertEquals(29, releases.size)
+        assertEquals("29.0", releases.first().version)
         assertEquals("1.0.0", releases.last().version)
         assertEquals("https://github.com/znep/znep-link-cleaner", com.example.model.ReleaseHistory.GITHUB_REPO_URL)
         assertTrue(releases.all { it.highlights.isNotEmpty() })
@@ -689,6 +689,76 @@ class ExampleRobolectricTest {
                 }
             }
         }
+    }
+
+    @Test
+    fun `strip instagram knvt and all non-img_index query params on instagram media paths plus new cross-platform trackers`() {
+        // 1. Instagram Reel link with knvt and future unknown 4-letter rotating tokens
+        val reelInput = "https://www.instagram.com/reel/DC123456789/?igsh=MTNmeXFuZzF3ejJveA==&knvt=MTNmeXFuZzF3ejJveA==&zzqx=future_rot_token"
+        val reelResult = LinkCleaner.cleanText(reelInput)
+        assertEquals("https://www.instagram.com/reel/DC123456789/", reelResult.cleanedUrl)
+        assertTrue(reelResult.strippedParams.any { it.key == "knvt" })
+        assertTrue(reelResult.strippedParams.any { it.key == "igsh" })
+        assertTrue(reelResult.strippedParams.any { it.key == "zzqx" })
+
+        // 2. Instagram multi-image carousel post preserves img_index while stripping knvt, ig_rid, funlid, and unknown tokens
+        val carouselInput = "https://www.instagram.com/p/C9CarouselXYZ/?img_index=3&igsh=abc&knvt=xyz&ig_rid=12345&funlid=999&qwer=1"
+        val carouselResult = LinkCleaner.cleanText(carouselInput)
+        assertEquals("https://www.instagram.com/p/C9CarouselXYZ/?img_index=3", carouselResult.cleanedUrl)
+        assertTrue(carouselResult.strippedParams.any { it.key == "knvt" })
+        assertTrue(carouselResult.strippedParams.any { it.key == "ig_rid" })
+        assertTrue(carouselResult.strippedParams.any { it.key == "funlid" })
+        assertTrue(carouselResult.strippedParams.any { it.key == "qwer" })
+        assertFalse(carouselResult.strippedParams.any { it.key == "img_index" })
+
+        // 3. Meta Threads threads.com domain parity
+        val threadsComInput = "https://www.threads.com/@user/post/DFxyz123/?xmt=AQG1234567890&slof=1"
+        val threadsComResult = LinkCleaner.cleanText(threadsComInput)
+        assertEquals("https://www.threads.com/@user/post/DFxyz123/", threadsComResult.cleanedUrl)
+        assertTrue(threadsComResult.strippedParams.any { it.key == "xmt" })
+        assertTrue(threadsComResult.strippedParams.any { it.key == "slof" })
+
+        // 4. TikTok, YouTube, and Spotify share parameters
+        val tiktokShare = "https://www.tiktok.com/@user/video/7400000000000?is_copy_url=1&is_from_webapp=v1&enter_from=fyp&social_share_type=0&timestamp=1730000000&user_id=12345"
+        val tiktokResult = LinkCleaner.cleanText(tiktokShare)
+        assertEquals("https://www.tiktok.com/@user/video/7400000000000", tiktokResult.cleanedUrl)
+        assertTrue(tiktokResult.strippedParams.any { it.key == "is_copy_url" })
+        assertTrue(tiktokResult.strippedParams.any { it.key == "enter_from" })
+        assertTrue(tiktokResult.strippedParams.any { it.key == "timestamp" })
+
+        val ytInput = "https://www.youtube.com/watch?v=dQw4w9WgXcQ&ab_channel=RickAstleyVEVO&attr_tag=xyz123"
+        val ytResult = LinkCleaner.cleanText(ytInput)
+        assertEquals("https://www.youtube.com/watch?v=dQw4w9WgXcQ", ytResult.cleanedUrl)
+        assertTrue(ytResult.strippedParams.any { it.key == "ab_channel" })
+        assertTrue(ytResult.strippedParams.any { it.key == "attr_tag" })
+
+        val spotifyInput = "https://open.spotify.com/playlist/37i9dQZF1DXcBWIGoYBM5M?si=abc123&pt=def456&pi=u-789xyz&dl_branch=1"
+        val spotifyResult = LinkCleaner.cleanText(spotifyInput)
+        assertEquals("https://open.spotify.com/playlist/37i9dQZF1DXcBWIGoYBM5M", spotifyResult.cleanedUrl)
+        assertTrue(spotifyResult.strippedParams.any { it.key == "pt" })
+        assertTrue(spotifyResult.strippedParams.any { it.key == "pi" })
+        assertTrue(spotifyResult.strippedParams.any { it.key == "dl_branch" })
+
+        // 5. Google Search copy-link telemetry and Ad Click IDs
+        val googleSearchInput = "https://www.google.com/search?q=kotlin%20compose&sca_esv=12345&sxsrf=ADLYWII&ei=abc&ved=2ahUKEwj&uact=5"
+        val googleSearchResult = LinkCleaner.cleanText(googleSearchInput)
+        assertEquals("https://www.google.com/search?q=kotlin%20compose", googleSearchResult.cleanedUrl)
+        assertTrue(googleSearchResult.strippedParams.any { it.key == "ved" })
+        assertTrue(googleSearchResult.strippedParams.any { it.key == "sxsrf" })
+
+        val adClickInput = "https://shop.example.com/item?id=42&epik=dj0yJnU9&sccid=snap123&ndclid=next123&tblci=tab123&_kx=klaviyo123&guccounter=1"
+        val adClickResult = LinkCleaner.cleanText(adClickInput)
+        assertEquals("https://shop.example.com/item?id=42", adClickResult.cleanedUrl)
+        assertTrue(adClickResult.strippedParams.any { it.key == "epik" })
+        assertTrue(adClickResult.strippedParams.any { it.key == "sccid" })
+        assertTrue(adClickResult.strippedParams.any { it.key == "tblci" })
+        assertTrue(adClickResult.strippedParams.any { it.key == "_kx" })
+        assertTrue(adClickResult.strippedParams.any { it.key == "guccounter" })
+
+        // Short host-scoped params (like pt, pi, ei) must NOT be stripped on arbitrary non-matching hosts
+        val unrelatedHostInput = "https://recipes.example.com/bake?pt=15&pi=2&ei=normal"
+        val unrelatedResult = LinkCleaner.cleanText(unrelatedHostInput)
+        assertEquals("https://recipes.example.com/bake?pt=15&pi=2&ei=normal", unrelatedResult.cleanedUrl)
     }
 
     @Test

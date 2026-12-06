@@ -34,6 +34,24 @@ object ReleaseHistory {
 
     val RELEASES = listOf(
         ReleaseNote(
+            version = "29.0",
+            buildNumber = 29,
+            releaseDate = "December 6, 2026",
+            title = "Instagram Media Permalink Sanitization (knvt & Rotating 4-Letter Tokens), threads.com Support & Expanded Cross-Platform Tracker Rules",
+            userPrompt = "Instagram reel links should have the knvt param stripped.  What others are missing too? [Selected: Strip all query params on Instagram media paths except img_index; Meta, Instagram, and threads.com share tokens (knvt, ig_rid, funlid); TikTok, YouTube, and Spotify share params (is_copy_url, ab_channel, pt, pi); Ad click IDs and marketing trackers (Pinterest epik, Snapchat sccid, Taboola, Klaviyo, Yahoo); Google Search copy-link telemetry (ved, ei, sxsrf, sca_esv, uact)]",
+            highlights = listOf(
+                "Added path-aware Instagram media permalink sanitization (/reel/, /reels/, /p/, /tv/) that strips all query parameters except img_index (preserving multi-photo carousel slide deep-links while automatically defeating knvt and any future 4-letter rotating Meta telemetry keys)",
+                "Added knvt, ig_rid, ig_mid, ig_web_copy_link, ig_web_button_share_sheet, funlid, and source_surface to KNOWN_TRACKING_PARAMS and Instagram host rules, plus threads.com domain parity alongside threads.net",
+                "Expanded TikTok, YouTube, and Spotify share parameter coverage (is_copy_url, enter_from, enter_method, social_share_type, share_author_id, sec_user_id, timestamp, user_id, ab_channel, attr_tag, pt, pi, dl_branch)",
+                "Added Google Search copy-link telemetry parameters (ved, ei, sxsrf, sca_esv, uact, gws_rd) and major ad click-ID / marketing trackers (Pinterest epik, Snapchat sccid, Nextdoor ndclid, Taboola tblci, Outbrain dicbo & obOrigUrl, Klaviyo _kx & _ke, and Yahoo guccounter, guce_referrer & guce_referrer_sig)",
+                "Introduced HOST_SCOPED_ONLY_PARAMS guard for short generic parameter names (pt, pi, ved, ei, uact, timestamp, user_id) so they are documented in the Rule Dictionary and stripped on their target platforms without risking false positives on arbitrary domains"
+            ),
+            technicalDetails = listOf(
+                "Updated LinkCleaner.KNOWN_TRACKING_PARAMS, added INSTAGRAM_MEDIA_PATH_REGEX, isInstagramMediaPath, and HOST_SCOPED_ONLY_PARAMS in LinkCleaner.kt",
+                "Updated MainViewModel.kt Instagram sample preset, ReleaseNotes.kt, ExampleRobolectricTest.kt, README.md, CHANGELOG.md, download_portal/index.html, and download_portal/repo.html; bumped versionCode to 29 and versionName to 29.0"
+            )
+        ),
+        ReleaseNote(
             version = "28.0",
             buildNumber = 28,
             releaseDate = "December 1, 2026",
