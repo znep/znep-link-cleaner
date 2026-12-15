@@ -84,6 +84,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val autoCopyOnShare = prefs.autoCopyOnShare
     val autoCloseAfterReshare = prefs.autoCloseAfterReshare
     val keepAmazonAffiliate = prefs.keepAmazonAffiliate
+    val includeAmazonProductName = prefs.includeAmazonProductName
     val strictMode = prefs.strictMode
     val enableFacebookWebViewExpansion = prefs.enableFacebookWebViewExpansion
     val offlineOnlyMode = prefs.offlineOnlyMode
@@ -158,29 +159,34 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
         viewModelScope.launch {
             val isOfflineOnly = offlineOnlyMode.value
+            val includeProductName = includeAmazonProductName.value
             // First immediate offline clean
             val initial = LinkCleaner.cleanText(
                 inputText = trimmed,
                 keepAmazonAffiliate = keepAmazonAffiliate.value,
+                includeAmazonProductName = includeProductName,
                 strictMode = strictMode.value,
                 offlineOnlyMode = isOfflineOnly
             )
             _cleanResult.value = initial
 
-            // If any URL in the text is a redirect / shortener link (including Reddit /r/<sub>/s/<id>) or Facebook share link,
-            // expand it asynchronously unless Offline-Only Mode is active
+            // If any URL in the text is a redirect / shortener link (including Reddit /r/<sub>/s/<id>),
+            // Facebook share link, or bare Amazon /dp/<ASIN> link needing a product name lookup,
+            // expand/enrich it asynchronously unless Offline-Only Mode is active
             val extractedUrls = LinkCleaner.extractLinks(trimmed)
             val requiresNetworkExpansion = extractedUrls.any {
                 UrlExpander.shouldExpand(it) || FacebookWebViewExpander.isFacebookShareLink(it)
             } || UrlExpander.shouldExpand(trimmed) || FacebookWebViewExpander.isFacebookShareLink(trimmed)
+            val needsAmazonTitleLookup = includeProductName && LinkCleaner.isBareAmazonProductUrl(initial.cleanedUrl)
 
-            if (!isOfflineOnly && requiresNetworkExpansion) {
+            if (!isOfflineOnly && (requiresNetworkExpansion || needsAmazonTitleLookup)) {
                 _isExpanding.value = true
                 val expandedResult = LinkCleaner.cleanTextAsync(
                     inputText = trimmed,
                     context = getApplication(),
                     enableFacebookWebView = enableFacebookWebViewExpansion.value,
                     keepAmazonAffiliate = keepAmazonAffiliate.value,
+                    includeAmazonProductName = includeProductName,
                     strictMode = strictMode.value,
                     offlineOnlyMode = false
                 )
@@ -207,8 +213,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun cleanSynchronouslyForInPlaceReplacement(text: String): CleanResult {
         val bounded = text.take(UrlSecurityValidator.MAX_INPUT_LENGTH)
         val isOfflineOnly = offlineOnlyMode.value
+        val includeProductName = includeAmazonProductName.value
         val urls = LinkCleaner.extractLinks(bounded)
-        val shouldExpandOverNetwork = !isOfflineOnly && urls.any { UrlExpander.shouldExpand(it) }
+        val shouldExpandOverNetwork = !isOfflineOnly && urls.any {
+            UrlExpander.shouldExpand(it) || (includeProductName && LinkCleaner.isBareAmazonProductUrl(it))
+        }
 
         val result = if (shouldExpandOverNetwork) {
             try {
@@ -219,6 +228,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                             context = null,
                             enableFacebookWebView = false,
                             keepAmazonAffiliate = keepAmazonAffiliate.value,
+                            includeAmazonProductName = includeProductName,
                             strictMode = strictMode.value,
                             offlineOnlyMode = false
                         )
@@ -228,6 +238,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 LinkCleaner.cleanText(
                     inputText = bounded,
                     keepAmazonAffiliate = keepAmazonAffiliate.value,
+                    includeAmazonProductName = includeProductName,
                     strictMode = strictMode.value,
                     offlineOnlyMode = isOfflineOnly
                 )
@@ -236,6 +247,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             LinkCleaner.cleanText(
                 inputText = bounded,
                 keepAmazonAffiliate = keepAmazonAffiliate.value,
+                includeAmazonProductName = includeProductName,
                 strictMode = strictMode.value,
                 offlineOnlyMode = isOfflineOnly
             )
@@ -260,6 +272,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 context = getApplication(),
                 enableFacebookWebView = enableFacebookWebViewExpansion.value,
                 keepAmazonAffiliate = keepAmazonAffiliate.value,
+                includeAmazonProductName = includeAmazonProductName.value,
                 strictMode = strictMode.value,
                 offlineOnlyMode = false
             )
@@ -727,7 +740,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             SampleType.INSTAGRAM ->
                 "https://www.instagram.com/reel/DC123456789/?igsh=MTNmeXFuZzF3ejJveA==&knvt=MTNmeXFuZzF3ejJveA==&exln=MTNmeXFuZzF3ejJveA==&obrf=1"
             SampleType.AMAZON ->
-                "https://www.amazon.com/Apple-AirPods-Wireless-Earbuds-Charging/dp/B08N5WRWNW/ref=sr_1_1?crid=289EHQ99W&keywords=airpods&qid=1680000000&sprefix=airp%2Caps%2C120&sr=8-1&tag=affiliate-20&linkCode=ll1"
+                "https://www.amazon.com/Apple-AirPods-Wireless-Earbuds-Charging/dp/B08N5WRWNW/ref=sr_1_1?lv=shuf&social_share=cm_sw_r_apan_dp_KYB0TVEKPC1ZC30V8P5Q&channelId=704&plpRedirect=mhFallback&crid=289EHQ99W&keywords=airpods&tag=affiliate-20&linkCode=ll1"
             SampleType.YOUTUBE ->
                 "https://youtu.be/dQw4w9WgXcQ?si=7vO1v5X_8M9qPabc&feature=share&pp=ygUIcm9ja3JvbGw%3D"
             SampleType.MARKETING_UTM ->
@@ -756,6 +769,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun setAutoClose(enabled: Boolean) = prefs.setAutoCloseAfterReshare(enabled)
     fun setKeepAmazon(enabled: Boolean) {
         prefs.setKeepAmazonAffiliate(enabled)
+        if (_inputText.value.isNotEmpty()) {
+            processInputText(_inputText.value, _isFromShareIntent.value)
+        }
+    }
+    fun setIncludeAmazonProductName(enabled: Boolean) {
+        prefs.setIncludeAmazonProductName(enabled)
         if (_inputText.value.isNotEmpty()) {
             processInputText(_inputText.value, _isFromShareIntent.value)
         }

@@ -85,6 +85,7 @@ fun MainScreen(viewModel: MainViewModel) {
     val autoCopy by viewModel.autoCopyOnShare.collectAsStateWithLifecycle()
     val autoClose by viewModel.autoCloseAfterReshare.collectAsStateWithLifecycle()
     val keepAmazon by viewModel.keepAmazonAffiliate.collectAsStateWithLifecycle()
+    val includeAmazonProductName by viewModel.includeAmazonProductName.collectAsStateWithLifecycle()
     val strictMode by viewModel.strictMode.collectAsStateWithLifecycle()
     val enableFacebookWebView by viewModel.enableFacebookWebViewExpansion.collectAsStateWithLifecycle()
     val offlineOnlyMode by viewModel.offlineOnlyMode.collectAsStateWithLifecycle()
@@ -232,6 +233,7 @@ fun MainScreen(viewModel: MainViewModel) {
                         autoCopy = autoCopy,
                         autoClose = autoClose,
                         keepAmazon = keepAmazon,
+                        includeAmazonProductName = includeAmazonProductName,
                         strictMode = strictMode,
                         enableFacebookWebView = enableFacebookWebView,
                         offlineOnlyMode = offlineOnlyMode,
@@ -241,6 +243,7 @@ fun MainScreen(viewModel: MainViewModel) {
                         onAutoCopyChanged = { viewModel.setAutoCopy(it) },
                         onAutoCloseChanged = { viewModel.setAutoClose(it) },
                         onKeepAmazonChanged = { viewModel.setKeepAmazon(it) },
+                        onIncludeAmazonProductNameChanged = { viewModel.setIncludeAmazonProductName(it) },
                         onStrictModeChanged = { viewModel.setStrictMode(it) },
                         onEnableFacebookWebViewChanged = { viewModel.setEnableFacebookWebViewExpansion(it) },
                         onOfflineOnlyModeChanged = { viewModel.setOfflineOnlyMode(it) },

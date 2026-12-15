@@ -58,6 +58,69 @@ object UrlExpander {
         RegexOption.IGNORE_CASE
     )
 
+    private val HTML_AMAZON_PRODUCT_TITLE_SPAN_REGEX = Regex(
+        """<span[^>]+id\s*=\s*["']productTitle["'][^>]*>([^<]+)</span>""",
+        RegexOption.IGNORE_CASE
+    )
+
+    private val HTML_OG_TITLE_REGEX = Regex(
+        """<meta[^>]+property\s*=\s*["']og:title["'][^>]+content\s*=\s*["']([^"']+)["']""",
+        RegexOption.IGNORE_CASE
+    )
+
+    private val HTML_OG_TITLE_CONTENT_FIRST_REGEX = Regex(
+        """<meta[^>]+content\s*=\s*["']([^"']+)["'][^>]+property\s*=\s*["']og:title["']""",
+        RegexOption.IGNORE_CASE
+    )
+
+    private val HTML_META_TITLE_REGEX = Regex(
+        """<meta[^>]+name\s*=\s*["']title["'][^>]+content\s*=\s*["']([^"']+)["']""",
+        RegexOption.IGNORE_CASE
+    )
+
+    private val HTML_META_TITLE_CONTENT_FIRST_REGEX = Regex(
+        """<meta[^>]+content\s*=\s*["']([^"']+)["'][^>]+name\s*=\s*["']title["']""",
+        RegexOption.IGNORE_CASE
+    )
+
+    private val HTML_TITLE_TAG_REGEX = Regex(
+        """<title[^>]*>([^<]+)</title>""",
+        RegexOption.IGNORE_CASE
+    )
+
+    private val AMAZON_TITLE_LEADING_SITE_REGEX = Regex(
+        """^amazon(?:\.[a-z]{2,3}){1,2}\s*[:|\-–—]\s*""",
+        RegexOption.IGNORE_CASE
+    )
+
+    private val AMAZON_TITLE_TRAILING_SITE_REGEX = Regex(
+        """\s*[:|\-–—]\s*amazon(?:\.[a-z]{2,3}){1,2}.*$""",
+        RegexOption.IGNORE_CASE
+    )
+
+    private val AMAZON_BOT_CHALLENGE_MARKERS = listOf(
+        "api-services-support@amazon.com",
+        "type the characters you see in this image",
+        "enter the characters you see below",
+        "<title>robot check</title>",
+        "<title>sorry! something went wrong!</title>",
+        "errors/validatecaptcha"
+    )
+
+    private val AMAZON_REJECTED_TITLES = setOf(
+        "robot check",
+        "sorry! something went wrong!",
+        "sorry! something went wrong",
+        "page not found",
+        "amazon sign-in",
+        "sign in",
+        "amazon.com",
+        "amazon",
+        "captcha",
+        "503 - service unavailable",
+        "503 - service unavailable error"
+    )
+
     data class DetailedExpansion(
         val finalUrl: String,
         val wasRedirected: Boolean,
@@ -218,6 +281,216 @@ object UrlExpander {
             }
         }
         return null
+    }
+
+    /**
+     * Fetches a clean, tracker-free Amazon product page (https://<host>/dp/<ASIN> with zero query params)
+     * and extracts a readable, URL-safe product name slug from `<link rel="canonical">`, `og:url`,
+     * `#productTitle`, or `<title>`. Enforces SSRF protection, bounded 128 KB reads, and CAPTCHA/bot rejection.
+     */
+    suspend fun fetchAmazonProductSlug(canonicalProductUrl: String): String? = withContext(Dispatchers.IO) {
+        val parsed = try {
+            Uri.parse(canonicalProductUrl.trim())
+        } catch (_: Exception) {
+            return@withContext null
+        }
+        val host = UrlSecurityValidator.extractHost(canonicalProductUrl).ifEmpty { parsed.host?.lowercase().orEmpty() }
+        val asin = LinkCleaner.extractAmazonAsin(parsed.path) ?: return@withContext null
+        if (!LinkCleaner.isAmazonHost(host) || host == "a.co") return@withContext null
+
+        // Always request the bare canonical HTTPS product page with ZERO query parameters
+        var currentUrl = "https://$host/dp/$asin"
+        var redirects = 0
+
+        try {
+            while (redirects <= 2) {
+                val blockReason = UrlSecurityValidator.validateRedirectTarget(currentUrl)
+                if (blockReason != null) {
+                    NetworkTraceRecorder.record(
+                        category = "AMAZON_TITLE",
+                        method = "GUARD",
+                        url = currentUrl,
+                        note = "blocked: $blockReason"
+                    )
+                    return@withContext null
+                }
+
+                val request = Request.Builder()
+                    .url(currentUrl)
+                    .header("User-Agent", USER_AGENT)
+                    .header("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8")
+                    .header("Accept-Language", "en-US,en;q=0.9")
+                    .get()
+                    .build()
+
+                val startMs = System.currentTimeMillis()
+                client.newCall(request).execute().use { response ->
+                    val durationMs = System.currentTimeMillis() - startMs
+                    val code = response.code
+                    val contentType = response.header("Content-Type")
+                    val location = response.header("Location")
+
+                    if (code in 300..399 && !location.isNullOrBlank()) {
+                        val nextUrl = resolveRedirectLocation(currentUrl, location.trim())
+                        val nextHost = UrlSecurityValidator.extractHost(nextUrl)
+                        NetworkTraceRecorder.record(
+                            category = "AMAZON_TITLE",
+                            method = "GET",
+                            url = currentUrl,
+                            statusCode = code,
+                            durationMs = durationMs,
+                            contentType = contentType,
+                            locationHeader = nextUrl,
+                            note = "redirect hop"
+                        )
+                        if (!LinkCleaner.isAmazonHost(nextHost)) {
+                            return@withContext null
+                        }
+                        // Check if the redirect Location URL itself already contains a product slug!
+                        val locationUri = try { Uri.parse(nextUrl) } catch (_: Exception) { null }
+                        val locationSlug = locationUri?.path?.let { LinkCleaner.extractAmazonExistingSlug(it) }
+                        if (!locationSlug.isNullOrBlank()) {
+                            return@withContext locationSlug
+                        }
+                        currentUrl = nextUrl
+                        redirects++
+                    } else if (code == 200) {
+                        val htmlSnippet = try {
+                            response.body?.source()?.let { source ->
+                                source.request(128 * 1024L)
+                                source.buffer.clone().readString(
+                                    minOf(source.buffer.size, 128 * 1024L),
+                                    StandardCharsets.UTF_8
+                                )
+                            }.orEmpty()
+                        } catch (_: Exception) {
+                            ""
+                        }
+                        val extracted = extractAmazonProductSlugFromHtml(htmlSnippet, asin)
+                        NetworkTraceRecorder.record(
+                            category = "AMAZON_TITLE",
+                            method = "GET",
+                            url = currentUrl,
+                            statusCode = code,
+                            durationMs = durationMs,
+                            responseBytes = htmlSnippet.toByteArray(StandardCharsets.UTF_8).size,
+                            contentType = contentType,
+                            note = if (extracted != null) "slug=$extracted" else "no usable product slug"
+                        )
+                        return@withContext extracted
+                    } else {
+                        NetworkTraceRecorder.record(
+                            category = "AMAZON_TITLE",
+                            method = "GET",
+                            url = currentUrl,
+                            statusCode = code,
+                            durationMs = durationMs,
+                            contentType = contentType,
+                            note = "non-200 status"
+                        )
+                        return@withContext null
+                    }
+                }
+            }
+        } catch (e: Exception) {
+            NetworkTraceRecorder.record(
+                category = "AMAZON_TITLE",
+                method = "GET",
+                url = currentUrl,
+                note = "error: ${e.javaClass.simpleName}: ${e.message}"
+            )
+        }
+        null
+    }
+
+    /**
+     * Extracts and normalizes an Amazon product slug from an HTML document snippet.
+     * Prefers Amazon's own canonical URL slug, falls back to `#productTitle` / `og:title` / `<title>`,
+     * and strictly rejects CAPTCHA or error boilerplate pages.
+     */
+    internal fun extractAmazonProductSlugFromHtml(htmlBody: String, expectedAsin: String? = null): String? {
+        if (htmlBody.isBlank()) return null
+        val lowerHtml = htmlBody.lowercase()
+        if (AMAZON_BOT_CHALLENGE_MARKERS.any { lowerHtml.contains(it) }) {
+            return null
+        }
+
+        // Priority 1: Amazon's own <link rel="canonical"> or og:url containing /<Slug>/dp/<ASIN>
+        val urlCandidates = listOfNotNull(
+            HTML_CANONICAL_LINK_REGEX.find(htmlBody)?.groupValues?.getOrNull(1),
+            HTML_CANONICAL_HREF_FIRST_REGEX.find(htmlBody)?.groupValues?.getOrNull(1),
+            HTML_OG_URL_REGEX.find(htmlBody)?.groupValues?.getOrNull(1)
+        )
+        for (rawUrl in urlCandidates) {
+            val unescaped = rawUrl.trim().replace("&amp;", "&")
+            val uri = try { Uri.parse(unescaped) } catch (_: Exception) { null } ?: continue
+            val host = UrlSecurityValidator.extractHost(unescaped).ifEmpty { uri.host?.lowercase().orEmpty() }
+            if (!LinkCleaner.isAmazonHost(host)) continue
+            val foundAsin = LinkCleaner.extractAmazonAsin(uri.path)
+            if (expectedAsin != null && foundAsin != null && !foundAsin.equals(expectedAsin, ignoreCase = true)) {
+                continue
+            }
+            val canonicalSlug = LinkCleaner.extractAmazonExistingSlug(uri.path)
+            if (!canonicalSlug.isNullOrBlank()) {
+                return canonicalSlug
+            }
+        }
+
+        // Priority 2: Product title from #productTitle, og:title, meta[name=title], or <title>
+        val titleCandidates = listOfNotNull(
+            HTML_AMAZON_PRODUCT_TITLE_SPAN_REGEX.find(htmlBody)?.groupValues?.getOrNull(1),
+            HTML_OG_TITLE_REGEX.find(htmlBody)?.groupValues?.getOrNull(1),
+            HTML_OG_TITLE_CONTENT_FIRST_REGEX.find(htmlBody)?.groupValues?.getOrNull(1),
+            HTML_META_TITLE_REGEX.find(htmlBody)?.groupValues?.getOrNull(1),
+            HTML_META_TITLE_CONTENT_FIRST_REGEX.find(htmlBody)?.groupValues?.getOrNull(1),
+            HTML_TITLE_TAG_REGEX.find(htmlBody)?.groupValues?.getOrNull(1)
+        )
+
+        for (rawTitle in titleCandidates) {
+            val slug = slugifyAmazonPageTitle(rawTitle)
+            if (!slug.isNullOrBlank()) {
+                return slug
+            }
+        }
+        return null
+    }
+
+    internal fun slugifyAmazonPageTitle(rawTitle: String): String? {
+        val decoded = decodeHtmlEntities(rawTitle)
+            .replace(Regex("\\s+"), " ")
+            .trim()
+        if (decoded.isBlank()) return null
+        if (decoded.lowercase() in AMAZON_REJECTED_TITLES) return null
+
+        var cleaned = decoded
+            .replace(AMAZON_TITLE_LEADING_SITE_REGEX, "")
+            .replace(AMAZON_TITLE_TRAILING_SITE_REGEX, "")
+            .trim()
+
+        // Strip trailing department suffix like " : Electronics" or " : Home & Kitchen"
+        val deptIndex = cleaned.lastIndexOf(" : ")
+        if (deptIndex >= 8) {
+            cleaned = cleaned.substring(0, deptIndex).trim()
+        }
+
+        if (cleaned.isBlank() || cleaned.lowercase() in AMAZON_REJECTED_TITLES) return null
+        if (cleaned.lowercase().startsWith("amazon.") && cleaned.length <= 20) return null
+
+        return LinkCleaner.normalizeAmazonProductSlug(cleaned)
+    }
+
+    private fun decodeHtmlEntities(text: String): String {
+        return text
+            .replace("&amp;", "&")
+            .replace("&quot;", "\"")
+            .replace("&#39;", "'")
+            .replace("&#x27;", "'")
+            .replace("&apos;", "'")
+            .replace("&nbsp;", " ")
+            .replace("&ndash;", "-")
+            .replace("&mdash;", "-")
+            .replace("&lt;", "<")
+            .replace("&gt;", ">")
     }
 
     /**
