@@ -34,6 +34,25 @@ object ReleaseHistory {
 
     val RELEASES = listOf(
         ReleaseNote(
+            version = "30.0",
+            buildNumber = 30,
+            releaseDate = "December 14, 2026",
+            title = "Amazon Product Page Allowlist Sanitization (lv, rsd, edk, social_share, channelId, plpRedirect), Seller-Offer Preservation & Readable Product Name URLs",
+            userPrompt = "What are the tracking params on this link? https://www.amazon.com/dp/B0B9NNWXVP?lv=shuf&rsd=...&edk=...&social_share=cm_sw_r_apan_dp_KYB0TVEKPC1ZC30V8P5Q&channelId=704&plpRedirect=mhFallback This is post cleaning with the current version of ZLC. Should they be removed? [Selected: Strip all unknown params on Amazon product pages; Preserve seller-offer selectors (smid, m, aod)] / Can we also add support for including the product name in Amazon urls?",
+            highlights = listOf(
+                "Upgraded Amazon product detail pages (/dp/<ASIN>, /gp/product/<ASIN>, and mobile /gp/aw/d/<ASIN>) to strict allowlist query sanitization: strips lv, rsd, edk, social_share, channelId, plpRedirect, and all unknown or future Amazon tracking tokens while keeping non-product Amazon pages (like /s?k=... searches) intact",
+                "Preserved Amazon seller-offer selectors (smid, m, aod) on Amazon product pages (isolating smid from NYT publisher share telemetry so Amazon Seller Merchant IDs stay intact while NYT smid trackers are still stripped) and continued honoring the Keep Amazon affiliate tags toggle (tag, linkCode)",
+                "Added readable Amazon product-name URL support (/<Product-Name>/dp/<ASIN>) governed by a new 'Include product name in Amazon URLs' Protection toggle (enabled by default): preserves and sanitizes existing product slugs offline and performs a tracker-free bounded canonical/title lookup for bare /dp/<ASIN> links (skipping network lookups in Offline-Only Mode and rejecting bot/CAPTCHA pages)",
+                "Cataloged social_share, rsd, edk, lv, channelId, and plpRedirect in KNOWN_TRACKING_PARAMS with host-scoped false-positive guards, case-insensitive forensic lookup, and expanded global Amazon regional subdomain matching (www.amazon.ca, www.amazon.fr, www.amazon.co.jp, www.amazon.com.au, etc.)",
+                "Updated CleanResultCard with a truthful PRODUCT NAMED badge when an already-clean bare /dp/<ASIN> URL is enriched with its product name, and updated the [ Amazon ] quick-test sample preset"
+            ),
+            technicalDetails = listOf(
+                "Updated LinkCleaner.kt with AMAZON_APEX_DOMAINS, AMAZON_PRODUCT_PATH_REGEX, AMAZON_PRODUCT_ALLOWED_PARAMS, KNOWN_TRACKING_PARAMS_LOWER, normalizeAmazonProductSlug, isBareAmazonProductUrl, and applyAmazonProductSlug",
+                "Added tracker-free UrlExpander.fetchAmazonProductSlug and extractAmazonProductSlugFromHtml (with bot-page rejection and NetworkTraceRecorder logging)",
+                "Added includeAmazonProductName preference in PreferencesManager.kt, wired through MainViewModel.kt, MainScreen.kt, RulesScreen.kt, and CleanResultCard.kt; added Robolectric regression tests and bumped versionCode to 30 / versionName to 30.0"
+            )
+        ),
+        ReleaseNote(
             version = "29.0",
             buildNumber = 29,
             releaseDate = "December 6, 2026",

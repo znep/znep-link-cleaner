@@ -335,6 +335,22 @@ fun CleanResultCard(
                                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
                             )
                         }
+                    } else if (result.redirectHops.any { it.mechanism == "Amazon Product Name Lookup" }) {
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Surface(
+                            modifier = Modifier.testTag("delta_badge_product_named"),
+                            shape = RoundedCornerShape(8.dp),
+                            color = MaterialTheme.colorScheme.secondaryContainer,
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.secondary.copy(alpha = 0.6f))
+                        ) {
+                            Text(
+                                text = "PRODUCT NAMED",
+                                style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.secondary,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                            )
+                        }
                     }
                 }
             }

@@ -658,8 +658,8 @@ class ExampleRobolectricTest {
     @Test
     fun `verify full release notes history completeness and prompts`() {
         val releases = com.example.model.ReleaseHistory.RELEASES
-        assertEquals(29, releases.size)
-        assertEquals("29.0", releases.first().version)
+        assertEquals(30, releases.size)
+        assertEquals("30.0", releases.first().version)
         assertEquals("1.0.0", releases.last().version)
         assertEquals("https://github.com/znep/znep-link-cleaner", com.example.model.ReleaseHistory.GITHUB_REPO_URL)
         assertTrue(releases.all { it.highlights.isNotEmpty() })
@@ -909,6 +909,125 @@ class ExampleRobolectricTest {
         val unlockedEval = com.example.cleaner.GiftLinkDiscoveryEngine.evaluateGiftHtml(unlockedHtml)
         assertEquals(com.example.model.GiftValidationStatus.VERIFIED_UNLOCKED, unlockedEval.status)
         assertTrue(unlockedEval.editorialParagraphCount >= 4)
+    }
+
+    @Test
+    fun `amazon product page allowlist strips mobile share and kms params while preserving seller offers and optional affiliate tags`() {
+        // 1. Exact user-reported Amazon Android app share link with lv, rsd, edk (AWS KMS), social_share, channelId, plpRedirect
+        val rawAmazonAppShare = "https://www.amazon.com/dp/B0B9NNWXVP?lv=shuf&rsd=r7UOWVCNM2mU%2FTt1ks%2BEbJoD83rvADXvHY4Lb0th9In%2FWPRBVZdBQv5NIxIihQVdvuCt8BJiQY2brsmtJCD6Kee8wPywoUarfI3Zm7Qt%2BiJ%2FCQRSSYcizg5d1MsjNslnLQ%3D%3D&edk=AQIDAHi1lw%2FM8UbbSMD9ScOOFEmBMHMthHeEhqDaQYPJUAX3jQFpveorYAsChlvynqfLCNzTAAAAfjB8BgkqhkiG9w0BBwagbzBtAgEAMGgGCSqGSIb3DQEHATAeBglghkgBZQMEAS4wEQQMMBm3KFsL%2FK1oNCgfAgEQgDsARBFGm9kF7vc%2BvPswIjznh5YKj81P8MdeOkVHHQrrLUY9Rn1GYDsDlJzJPVABNP63CLT84EvO%2FkjhVg%3D%3D&social_share=cm_sw_r_apan_dp_KYB0TVEKPC1ZC30V8P5Q&channelId=704&plpRedirect=mhFallback"
+        val cleanedShare = LinkCleaner.cleanText(rawAmazonAppShare)
+        assertEquals("https://www.amazon.com/dp/B0B9NNWXVP", cleanedShare.cleanedUrl)
+        assertFalse(cleanedShare.isUnchanged)
+        val strippedKeys = cleanedShare.strippedParams.map { it.key }.toSet()
+        assertTrue(strippedKeys.containsAll(setOf("lv", "rsd", "edk", "social_share", "channelId", "plpRedirect")))
+        val edkBadge = cleanedShare.strippedParams.first { it.key == "edk" }
+        assertEquals("Amazon", edkBadge.category)
+        assertTrue(edkBadge.description.contains("KMS", ignoreCase = true))
+
+        // 2. Allowlist strips unseen/future Amazon params while preserving seller-offer selectors (smid, m, aod)
+        val sellerLink = "https://www.amazon.com/dp/B0B9NNWXVP?smid=ATVPDKIKX0DER&m=A2L77EE7U53NWQ&aod=1&social_share=cm_sw_r_apan_dp_TEST&future_unknown_param=xyz&th=1&psc=1"
+        val cleanedSeller = LinkCleaner.cleanText(sellerLink)
+        assertEquals("https://www.amazon.com/dp/B0B9NNWXVP?smid=ATVPDKIKX0DER&m=A2L77EE7U53NWQ&aod=1", cleanedSeller.cleanedUrl)
+        assertTrue(cleanedSeller.strippedParams.any { it.key == "future_unknown_param" })
+        assertTrue(cleanedSeller.strippedParams.any { it.key == "th" })
+        assertFalse(cleanedSeller.strippedParams.any { it.key == "smid" || it.key == "m" || it.key == "aod" })
+
+        // 3. Affiliate tag opt-in works alongside seller-offer preservation
+        val affiliateAndSeller = "https://www.amazon.com/dp/B0B9NNWXVP?smid=ATVPDKIKX0DER&tag=mycreator-20&linkCode=ll1&lv=shuf"
+        val strippedAffiliate = LinkCleaner.cleanText(affiliateAndSeller, keepAmazonAffiliate = false)
+        assertEquals("https://www.amazon.com/dp/B0B9NNWXVP?smid=ATVPDKIKX0DER", strippedAffiliate.cleanedUrl)
+        val keptAffiliate = LinkCleaner.cleanText(affiliateAndSeller, keepAmazonAffiliate = true)
+        assertEquals("https://www.amazon.com/dp/B0B9NNWXVP?smid=ATVPDKIKX0DER&tag=mycreator-20&linkCode=ll1", keptAffiliate.cleanedUrl)
+
+        // 4. Non-product Amazon search URLs keep functional query params and smid while stripping trackers
+        val amazonSearch = "https://www.amazon.com/s?k=wireless+headphones&smid=ATVPDKIKX0DER&crid=12345&lv=shuf&social_share=abc"
+        val cleanedSearch = LinkCleaner.cleanText(amazonSearch)
+        assertTrue(cleanedSearch.cleanedUrl.contains("k=wireless"))
+        assertTrue(cleanedSearch.cleanedUrl.contains("smid=ATVPDKIKX0DER"))
+        assertFalse(cleanedSearch.cleanedUrl.contains("crid="))
+        assertFalse(cleanedSearch.cleanedUrl.contains("lv="))
+        assertFalse(cleanedSearch.cleanedUrl.contains("social_share="))
+
+        // 5. Regional Amazon subdomains (www.amazon.ca, www.amazon.co.jp) & mobile /gp/aw/d/<ASIN>
+        val caMobile = "https://www.amazon.ca/gp/aw/d/B0B9NNWXVP?social_share=cm_sw_r_apan_dp_CA&plpRedirect=mhFallback&smid=A3DWYIK6Y9EEQB"
+        val cleanedCa = LinkCleaner.cleanText(caMobile)
+        assertEquals("https://www.amazon.ca/dp/B0B9NNWXVP?smid=A3DWYIK6Y9EEQB", cleanedCa.cleanedUrl)
+
+        val jpProduct = "https://www.amazon.co.jp/dp/B0B9NNWXVP?lv=shuf&channelId=704&unknown_jp=1"
+        val cleanedJp = LinkCleaner.cleanText(jpProduct)
+        assertEquals("https://www.amazon.co.jp/dp/B0B9NNWXVP", cleanedJp.cleanedUrl)
+
+        // 6. Host isolation: NYT still strips smid, and unrelated domains preserve lv/rsd/edk/channelId/plpRedirect
+        val nytUrl = "https://www.nytimes.com/2026/12/14/tech/story.html?smid=nytcore-android-share"
+        assertEquals("https://www.nytimes.com/2026/12/14/tech/story.html", LinkCleaner.cleanText(nytUrl).cleanedUrl)
+
+        val unrelatedUrl = "https://example.org/dashboard?lv=grid&rsd=2026&edk=public&channelId=42&plpRedirect=false"
+        assertEquals(unrelatedUrl, LinkCleaner.cleanText(unrelatedUrl).cleanedUrl)
+    }
+
+    @Test
+    fun `amazon readable product name urls preserve existing slugs parse html titles and reject bot pages`() {
+        // 1. Existing product slug preserved & /ref= stripped when includeAmazonProductName = true
+        val desktopAmazon = "https://www.amazon.com/Apple-AirPods-Wireless-Earbuds-Charging/dp/B08N5WRWNW/ref=sr_1_1?lv=shuf&social_share=cm_sw_r_apan_dp_123&smid=ATVPDKIKX0DER"
+        val withName = LinkCleaner.cleanText(desktopAmazon, includeAmazonProductName = true)
+        assertEquals(
+            "https://www.amazon.com/Apple-AirPods-Wireless-Earbuds-Charging/dp/B08N5WRWNW?smid=ATVPDKIKX0DER",
+            withName.cleanedUrl
+        )
+        assertFalse(LinkCleaner.isBareAmazonProductUrl(withName.cleanedUrl))
+
+        // 2. Compact /dp/<ASIN> restored when includeAmazonProductName = false
+        val compact = LinkCleaner.cleanText(desktopAmazon, includeAmazonProductName = false)
+        assertEquals("https://www.amazon.com/dp/B08N5WRWNW?smid=ATVPDKIKX0DER", compact.cleanedUrl)
+        assertTrue(LinkCleaner.isBareAmazonProductUrl(compact.cleanedUrl))
+
+        // 3. applyAmazonProductSlug inserts clean slug while preserving allowed query params
+        val enriched = LinkCleaner.applyAmazonProductSlug(
+            "https://www.amazon.com/dp/B0B9NNWXVP?smid=ATVPDKIKX0DER",
+            "Sony WH-1000XM5 Wireless Industry Leading Noise Canceling Headphones"
+        )
+        assertEquals(
+            "https://www.amazon.com/Sony-WH-1000XM5-Wireless-Industry-Leading-Noise-Canceling-Headphones/dp/B0B9NNWXVP?smid=ATVPDKIKX0DER",
+            enriched
+        )
+
+        // 4. HTML parser Priority 1: Amazon's own <link rel="canonical"> slug
+        val canonicalHtml = """
+            <html><head>
+              <link rel="canonical" href="https://www.amazon.com/Anker-Nano-Charger-Compact-Foldable/dp/B0B9NNWXVP" />
+              <title>Amazon.com: Anker Nano Charger : Electronics</title>
+            </head><body></body></html>
+        """.trimIndent()
+        assertEquals(
+            "Anker-Nano-Charger-Compact-Foldable",
+            com.example.cleaner.UrlExpander.extractAmazonProductSlugFromHtml(canonicalHtml, "B0B9NNWXVP")
+        )
+
+        // 5. HTML parser Priority 2: #productTitle and <title> fallback with site/department stripping
+        val titleHtml = """
+            <html><head>
+              <title>Amazon.com: Breville Barista Express Espresso Machine, Brushed Stainless Steel : Home &amp; Kitchen</title>
+            </head><body></body></html>
+        """.trimIndent()
+        val slugFromTitle = com.example.cleaner.UrlExpander.extractAmazonProductSlugFromHtml(titleHtml, "B0B9NNWXVP")
+        assertNotNull(slugFromTitle)
+        assertTrue(slugFromTitle!!.startsWith("Breville-Barista-Express-Espresso-Machine"))
+        assertTrue("Slug should be capped cleanly <= 70 chars: $slugFromTitle", slugFromTitle.length <= 70)
+        assertFalse(slugFromTitle.contains("Amazon", ignoreCase = true))
+        assertFalse(slugFromTitle.contains("Kitchen", ignoreCase = true))
+
+        // 6. Bot-challenge / CAPTCHA HTML must be rejected cleanly
+        val captchaHtml = """
+            <html><head><title>Robot Check</title></head>
+            <body><p>Enter the characters you see below</p>
+            <p>Sorry, we just need to make sure you're not a robot. api-services-support@amazon.com</p></body></html>
+        """.trimIndent()
+        assertNull(com.example.cleaner.UrlExpander.extractAmazonProductSlugFromHtml(captchaHtml, "B0B9NNWXVP"))
+
+        // 7. PreferencesManager defaults includeAmazonProductName to true
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val prefs = com.example.data.PreferencesManager(context)
+        assertTrue(prefs.includeAmazonProductName.value)
     }
 
     @Test

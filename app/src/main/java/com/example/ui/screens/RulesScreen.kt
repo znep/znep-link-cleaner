@@ -81,6 +81,7 @@ fun RulesScreen(
     autoCopy: Boolean,
     autoClose: Boolean,
     keepAmazon: Boolean,
+    includeAmazonProductName: Boolean = true,
     strictMode: Boolean,
     enableFacebookWebView: Boolean,
     offlineOnlyMode: Boolean = false,
@@ -90,6 +91,7 @@ fun RulesScreen(
     onAutoCopyChanged: (Boolean) -> Unit,
     onAutoCloseChanged: (Boolean) -> Unit,
     onKeepAmazonChanged: (Boolean) -> Unit,
+    onIncludeAmazonProductNameChanged: (Boolean) -> Unit = {},
     onStrictModeChanged: (Boolean) -> Unit,
     onEnableFacebookWebViewChanged: (Boolean) -> Unit,
     onOfflineOnlyModeChanged: (Boolean) -> Unit = {},
@@ -203,6 +205,13 @@ fun RulesScreen(
                         subtitle = "Preserve affiliate creator tags (tag=...) while stripping all tracking telemetry",
                         checked = keepAmazon,
                         onCheckedChange = onKeepAmazonChanged
+                    )
+                    Spacer(modifier = Modifier.height(14.dp))
+                    SettingToggleRow(
+                        title = "Include product name in Amazon URLs",
+                        subtitle = "Keep readable /Product-Name/dp/ASIN paths and fetch canonical names for bare /dp/ links (skipped in Offline-Only Mode)",
+                        checked = includeAmazonProductName,
+                        onCheckedChange = onIncludeAmazonProductNameChanged
                     )
                     Spacer(modifier = Modifier.height(14.dp))
                     SettingToggleRow(

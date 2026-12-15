@@ -1,4 +1,4 @@
-# ZnepLinkCleaner (`com.znep.linkcleaner`) — v29.0 (Build 29)
+# ZnepLinkCleaner (`com.znep.linkcleaner`) — v30.0 (Build 30)
 
 > **[ VIBE-CODED PROOF OF CONCEPT ]**
 > **ZnepLinkCleaner** is a 100% vibe-coded proof of concept Android application and web portal ([https://linkcleaner.znep.com](https://linkcleaner.znep.com)) with public source & prompt-tracked Git history at **[https://github.com/znep/znep-link-cleaner](https://github.com/znep/znep-link-cleaner)**. Built iteratively through natural-language prompts in Google AI Studio, every prompt that modified the application and its corresponding changes are permanently recorded in each separate Git commit message, this `README.md`, `CHANGELOG.md`, `ReleaseNotes.kt`, the in-app **Protection / Rules** tab, and on the public web portal (`index.html` & `repo.html`).
@@ -6,14 +6,25 @@
 ---
 
 ## Standing Maintenance Rules (Mandatory)
-1. **Always Include Full Release History & Prompts**: Every modification to the app must add a new version entry to `ReleaseNotes.kt`, `README.md`, `CHANGELOG.md`, `download_portal/index.html`, and `download_portal/repo.html`, including the exact `userPrompt` that triggered the change, while preserving all prior releases (`v1.0.0` – `v29.0`+).
+1. **Always Include Full Release History & Prompts**: Every modification to the app must add a new version entry to `ReleaseNotes.kt`, `README.md`, `CHANGELOG.md`, `download_portal/index.html`, and `download_portal/repo.html`, including the exact `userPrompt` that triggered the change, while preserving all prior releases (`v1.0.0` – `v30.0`+).
 2. **Preserve Vibe-Coded Proof of Concept Messaging**: Maintain clear messaging in the app, GitHub repository, and web portal that this project is a vibe-coded proof of concept.
 3. **Host Public Web Portal on GitHub Pages (Zero-Token GitHub Actions)**: Serve `https://linkcleaner.znep.com` directly via GitHub Pages and GitHub Releases automated by `.github/workflows/release-and-pages.yml` (no local container web server or container PAT), with the portal APK download linking directly to `ZnepLinkCleaner-v<version>.apk`.
 4. **Public GitHub Repo (`https://github.com/znep/znep-link-cleaner`) & Automated Prompt-Tracked Releases**: Pushing `main` triggers GitHub Actions to auto-extract the latest `User Prompt:` and `Changes:` from `ReleaseNotes.kt`, create the annotated `v<version>` tag, compile and upload `ZnepLinkCleaner-v<version>.apk`, `ZnepLinkCleaner.bundle`, `ZnepLinkCleaner-git.zip`, and `ZnepLinkCleaner-v<version>-source.zip` to GitHub Releases, refresh `git_commits.json`, and deploy `https://linkcleaner.znep.com`.
 
 ---
 
-## Complete Release Notes & Vibe-Coding Prompt History (`v1.0.0` – `v29.0`)
+## Complete Release Notes & Vibe-Coding Prompt History (`v1.0.0` – `v30.0`)
+
+### `v30.0` (Build 30) — December 14, 2026
+**Amazon Product Page Allowlist Sanitization (`lv`, `rsd`, `edk`, `social_share`, `channelId`, `plpRedirect`), Seller-Offer Preservation & Readable Product Name URLs**
+- **User Prompt**:
+  > *"What are the tracking params on this link? https://www.amazon.com/dp/B0B9NNWXVP?lv=shuf&rsd=...&edk=...&social_share=cm_sw_r_apan_dp_KYB0TVEKPC1ZC30V8P5Q&channelId=704&plpRedirect=mhFallback This is post cleaning with the current version of ZLC. Should they be removed? [Selected: Strip all unknown params on Amazon product pages; Preserve seller-offer selectors (smid, m, aod)] / Can we also add support for including the product name in Amazon urls?"*
+- **Changes**:
+  - Upgraded Amazon product detail pages (`/dp/<ASIN>`, `/gp/product/<ASIN>`, and mobile `/gp/aw/d/<ASIN>`) to strict allowlist query sanitization: strips `lv`, `rsd`, `edk`, `social_share`, `channelId`, `plpRedirect`, and all unknown or future Amazon tracking tokens while keeping non-product Amazon pages (like `/s?k=...` searches) intact.
+  - Preserved Amazon seller-offer selectors (`smid`, `m`, `aod`) on Amazon product pages (isolating `smid` from NYT publisher share telemetry so Amazon Seller Merchant IDs stay intact while NYT `smid` trackers are still stripped) and continued honoring the **Keep Amazon affiliate tags** toggle (`tag`, `linkCode`).
+  - Added readable Amazon product-name URL support (`/<Product-Name>/dp/<ASIN>`) governed by a new **"Include product name in Amazon URLs"** Protection toggle (enabled by default): preserves and sanitizes existing product slugs offline and performs a tracker-free bounded canonical/title lookup for bare `/dp/<ASIN>` links (skipping network lookups in Offline-Only Mode and rejecting bot/CAPTCHA pages).
+  - Cataloged `social_share`, `rsd`, `edk`, `lv`, `channelId`, and `plpRedirect` in `KNOWN_TRACKING_PARAMS` with host-scoped false-positive guards, case-insensitive forensic lookup, and expanded global Amazon regional subdomain matching (`www.amazon.ca`, `www.amazon.fr`, `www.amazon.co.jp`, `www.amazon.com.au`, etc.).
+  - Updated `CleanResultCard` with a truthful `PRODUCT NAMED` badge when an already-clean bare `/dp/<ASIN>` URL is enriched with its product name, and updated the `[ Amazon ]` quick-test sample preset.
 
 ### `v29.0` (Build 29) — December 6, 2026
 **Instagram Media Permalink Sanitization (`knvt` & Rotating 4-Letter Tokens), `threads.com` Support & Expanded Cross-Platform Tracker Rules**

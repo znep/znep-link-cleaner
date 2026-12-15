@@ -14,9 +14,36 @@ object LinkCleaner {
         RegexOption.IGNORE_CASE
     )
 
-    private val AMAZON_ASIN_REGEX = Regex(
-        """(?:/dp/|/gp/product/)([A-Z0-9]{10})(?:/.*|$)""",
+    private val AMAZON_PRODUCT_PATH_REGEX = Regex(
+        """^(.*?)(?:/dp/|/gp/product/|/gp/aw/d/)([A-Z0-9]{10})(?:/.*|$)""",
         RegexOption.IGNORE_CASE
+    )
+
+    private val AMAZON_APEX_DOMAINS = setOf(
+        "amazon.com", "amazon.co.uk", "amazon.de", "amazon.fr", "amazon.ca",
+        "amazon.es", "amazon.it", "amazon.in", "amazon.co.jp", "amazon.com.au",
+        "amazon.com.mx", "amazon.com.br", "amazon.nl", "amazon.se", "amazon.pl",
+        "amazon.sg", "amazon.ae", "amazon.sa", "amazon.com.be", "amazon.com.tr",
+        "amazon.eg"
+    )
+
+    /**
+     * Seller-offer query parameters preserved on Amazon product detail pages (/dp/<ASIN>,
+     * /gp/product/<ASIN>, /gp/aw/d/<ASIN>) even under product-page allowlist sanitization.
+     */
+    private val AMAZON_PRODUCT_ALLOWED_PARAMS = setOf(
+        "smid",
+        "m",
+        "aod"
+    )
+
+    private val AMAZON_SLUG_IGNORED_SEGMENTS = setOf(
+        "-", "dp", "gp", "product", "aw", "d", "en", "es", "fr", "de", "it", "ja", "pt"
+    )
+
+    private val AMAZON_SLUG_REJECTED_NORMALIZED = setOf(
+        "dp", "gp", "product", "amazon", "amazon-com", "robot-check",
+        "sorry-something-went-wrong", "page-not-found", "amazon-sign-in", "sign-in"
     )
 
     private val INSTAGRAM_MEDIA_PATH_REGEX = Regex(
@@ -36,7 +63,12 @@ object LinkCleaner {
         "pt",
         "pi",
         "timestamp",
-        "user_id"
+        "user_id",
+        "rsd",
+        "edk",
+        "lv",
+        "channelid",
+        "plpredirect"
     )
 
     val KNOWN_TRACKING_PARAMS = mapOf(
@@ -176,6 +208,12 @@ object LinkCleaner {
         "qid" to ("Amazon" to "Search result timestamp ID"),
         "sr" to ("Amazon" to "Search ranking position telemetry"),
         "dchild" to ("Amazon" to "Device child tracking token"),
+        "social_share" to ("Amazon" to "Amazon mobile app share widget attribution tracker (e.g. cm_sw_r_apan_dp_...)"),
+        "rsd" to ("Amazon" to "Amazon encrypted referral/session data payload (paired with edk)"),
+        "edk" to ("Amazon" to "Amazon AWS KMS encrypted data key used to decrypt rsd tracking state"),
+        "lv" to ("Amazon" to "Amazon list-view / shuffled storefront routing telemetry flag"),
+        "channelId" to ("Amazon" to "Amazon internal marketing/app channel attribution identifier"),
+        "plpRedirect" to ("Amazon" to "Amazon product listing page / mobile header fallback routing flag"),
         "ascsubtag" to ("Commerce Tracking" to "Sub-publisher affiliate tracking token"),
         "mkevt" to ("eBay" to "eBay marketing event identifier"),
         "mkcid" to ("eBay" to "eBay marketing channel identifier"),
@@ -273,6 +311,10 @@ object LinkCleaner {
         "outputtype" to ("AMP Canonicalizer" to "AMP output format override parameter")
     )
 
+    private val KNOWN_TRACKING_PARAMS_LOWER: Map<String, Pair<String, String>> by lazy {
+        KNOWN_TRACKING_PARAMS.entries.associate { (k, v) -> k.lowercase() to v }
+    }
+
     private val PARTIAL_URL_SCHEME_TOKENS = setOf(
         "http",
         "https",
@@ -323,6 +365,7 @@ object LinkCleaner {
         context: Context? = null,
         enableFacebookWebView: Boolean = true,
         keepAmazonAffiliate: Boolean = false,
+        includeAmazonProductName: Boolean = false,
         strictMode: Boolean = false,
         offlineOnlyMode: Boolean = false
     ): CleanResult {
@@ -349,6 +392,7 @@ object LinkCleaner {
             return cleanText(
                 inputText = trimmed,
                 keepAmazonAffiliate = keepAmazonAffiliate,
+                includeAmazonProductName = includeAmazonProductName,
                 strictMode = strictMode,
                 offlineOnlyMode = true
             )
@@ -418,9 +462,10 @@ object LinkCleaner {
             }
         }
 
-        val cleanedPrimary = cleanSingleUrl(
+        var cleanedPrimary = cleanSingleUrl(
             rawUrl = expandedPrimary,
             keepAmazonAffiliate = keepAmazonAffiliate,
+            includeAmazonProductName = includeAmazonProductName,
             strictMode = strictMode,
             externalBlockedReason = blockedRedirectReason
         )
@@ -428,6 +473,41 @@ object LinkCleaner {
             wasExpanded = true
             if (redirectHops.isEmpty()) {
                 redirectHops.addAll(cleanedPrimary.redirectHops)
+            }
+        }
+
+        // Tracker-free Amazon product name lookup for bare /dp/<ASIN> URLs (only after all trackers are stripped)
+        if (includeAmazonProductName &&
+            blockedRedirectReason == null &&
+            isBareAmazonProductUrl(cleanedPrimary.cleanedUrl)
+        ) {
+            val fetchedSlug = UrlExpander.fetchAmazonProductSlug(cleanedPrimary.cleanedUrl)
+            if (!fetchedSlug.isNullOrBlank()) {
+                val enrichedUrl = applyAmazonProductSlug(cleanedPrimary.cleanedUrl, fetchedSlug)
+                if (enrichedUrl != cleanedPrimary.cleanedUrl) {
+                    if (redirectHops.isEmpty()) {
+                        redirectHops.add(
+                            RedirectHop(
+                                step = 1,
+                                url = primaryRawUrl,
+                                host = UrlSecurityValidator.extractHost(primaryRawUrl),
+                                mechanism = "Original"
+                            )
+                        )
+                    }
+                    redirectHops.add(
+                        RedirectHop(
+                            step = redirectHops.size + 1,
+                            url = enrichedUrl,
+                            host = cleanedPrimary.domain,
+                            mechanism = "Amazon Product Name Lookup"
+                        )
+                    )
+                    cleanedPrimary = cleanedPrimary.copy(
+                        cleanedUrl = enrichedUrl,
+                        cleanedText = enrichedUrl
+                    )
+                }
             }
         }
 
@@ -446,7 +526,16 @@ object LinkCleaner {
             } else {
                 UrlExpander.unwrapOfflineRedirects(url)
             }
-            val cleaned = if (url == primaryRawUrl) cleanedPrimary else cleanSingleUrl(expanded, keepAmazonAffiliate, strictMode)
+            val cleaned = if (url == primaryRawUrl) {
+                cleanedPrimary
+            } else {
+                cleanSingleUrl(
+                    rawUrl = expanded,
+                    keepAmazonAffiliate = keepAmazonAffiliate,
+                    includeAmazonProductName = includeAmazonProductName,
+                    strictMode = strictMode
+                )
+            }
             if (url != primaryRawUrl) {
                 totalStripped.addAll(cleaned.strippedParams)
             }
@@ -488,6 +577,7 @@ object LinkCleaner {
     fun cleanText(
         inputText: String,
         keepAmazonAffiliate: Boolean = false,
+        includeAmazonProductName: Boolean = false,
         strictMode: Boolean = false,
         offlineOnlyMode: Boolean = false
     ): CleanResult {
@@ -516,6 +606,7 @@ object LinkCleaner {
         val cleanedPrimary = cleanSingleUrl(
             rawUrl = offlineUnwrapped,
             keepAmazonAffiliate = keepAmazonAffiliate,
+            includeAmazonProductName = includeAmazonProductName,
             strictMode = strictMode,
             externalBlockedReason = offlineDetail.blockedReason
         )
@@ -546,7 +637,16 @@ object LinkCleaner {
 
         for (url in urls) {
             val unwrapped = if (url == primaryRawUrl) offlineUnwrapped else UrlExpander.unwrapOfflineRedirects(url)
-            val cleaned = if (url == primaryRawUrl) cleanedPrimary else cleanSingleUrl(unwrapped, keepAmazonAffiliate, strictMode)
+            val cleaned = if (url == primaryRawUrl) {
+                cleanedPrimary
+            } else {
+                cleanSingleUrl(
+                    rawUrl = unwrapped,
+                    keepAmazonAffiliate = keepAmazonAffiliate,
+                    includeAmazonProductName = includeAmazonProductName,
+                    strictMode = strictMode
+                )
+            }
             if (url != primaryRawUrl) {
                 totalStripped.addAll(cleaned.strippedParams)
             }
@@ -597,6 +697,7 @@ object LinkCleaner {
     fun cleanSingleUrl(
         rawUrl: String,
         keepAmazonAffiliate: Boolean = false,
+        includeAmazonProductName: Boolean = false,
         strictMode: Boolean = false,
         externalBlockedReason: String? = null
     ): CleanResult {
@@ -672,8 +773,8 @@ object LinkCleaner {
             )
 
             if (shouldStrip) {
-                val info = KNOWN_TRACKING_PARAMS[lowerParam]
-                    ?: KNOWN_TRACKING_PARAMS[param]
+                val info = KNOWN_TRACKING_PARAMS[param]
+                    ?: KNOWN_TRACKING_PARAMS_LOWER[lowerParam]
                     ?: guessParamCategory(lowerParam, host)
                 strippedParams.add(
                     StrippedParam(
@@ -695,9 +796,9 @@ object LinkCleaner {
         // Strip trailing /amp or /amp/ path segments on news/article URLs
         cleanedUri = cleanAmpPathSuffix(cleanedUri, strippedParams)
 
-        // Condense Amazon paths (/Product-Title/dp/ASIN/ref=... -> /dp/ASIN)
+        // Normalize Amazon product paths (/Product-Title/dp/ASIN/ref=... -> /dp/ASIN or /<Slug>/dp/ASIN)
         if (isAmazonHost(host)) {
-            cleanedUri = cleanAmazonPath(cleanedUri, strippedParams)
+            cleanedUri = cleanAmazonPath(cleanedUri, strippedParams, includeAmazonProductName)
         }
 
         var cleanedUrlString = cleanedUri.toString()
@@ -788,7 +889,25 @@ object LinkCleaner {
             return paramName != "img_index"
         }
 
-        if (KNOWN_TRACKING_PARAMS.containsKey(paramName) && paramName !in HOST_SCOPED_ONLY_PARAMS) {
+        // On Amazon hosts, 'smid' is Seller Merchant ID (never NYT publisher share telemetry).
+        // On Amazon product detail pages (/dp/<ASIN>, /gp/product/<ASIN>, /gp/aw/d/<ASIN>),
+        // apply strict allowlist sanitization: preserve seller-offer selectors (smid, m, aod)
+        // and optional affiliate tags (handled above), and strip all other parameters.
+        if (isAmazonHost(host)) {
+            if (isAmazonProductPath(path)) {
+                return paramName !in AMAZON_PRODUCT_ALLOWED_PARAMS
+            }
+            if (paramName == "smid") {
+                return false
+            }
+            if (paramName == "social_share" || paramName == "rsd" || paramName == "edk" ||
+                paramName == "lv" || paramName == "channelid" || paramName == "plpredirect"
+            ) {
+                return true
+            }
+        }
+
+        if (KNOWN_TRACKING_PARAMS_LOWER.containsKey(paramName) && paramName !in HOST_SCOPED_ONLY_PARAMS) {
             return true
         }
 
@@ -974,20 +1093,98 @@ object LinkCleaner {
         }
     }
 
-    private fun isAmazonHost(host: String): Boolean {
-        return host == "amazon.com" ||
-            host.endsWith(".amazon.com") ||
-            host == "amazon.co.uk" ||
-            host.endsWith(".amazon.co.uk") ||
-            host == "amazon.de" ||
-            host.endsWith(".amazon.de") ||
-            host == "amazon.fr" ||
-            host == "amazon.ca" ||
-            host == "amazon.es" ||
-            host == "amazon.it" ||
-            host == "amazon.in" ||
-            host == "amazon.co.jp" ||
-            host == "a.co"
+    fun isAmazonHost(host: String): Boolean {
+        val normalized = host.lowercase()
+        if (normalized == "a.co") return true
+        return AMAZON_APEX_DOMAINS.any { apex ->
+            normalized == apex || normalized.endsWith(".$apex")
+        }
+    }
+
+    fun isAmazonProductPath(path: String?): Boolean {
+        if (path.isNullOrBlank()) return false
+        return AMAZON_PRODUCT_PATH_REGEX.matches(path)
+    }
+
+    fun extractAmazonAsin(path: String?): String? {
+        if (path.isNullOrBlank()) return null
+        val match = AMAZON_PRODUCT_PATH_REGEX.matchEntire(path) ?: return null
+        return match.groupValues[2].uppercase()
+    }
+
+    fun extractAmazonExistingSlug(path: String?): String? {
+        if (path.isNullOrBlank()) return null
+        val match = AMAZON_PRODUCT_PATH_REGEX.matchEntire(path) ?: return null
+        val prefix = match.groupValues[1]
+        if (prefix.isBlank()) return null
+        val segments = prefix.split('/').filter { it.isNotBlank() }
+        val candidate = segments.lastOrNull { seg ->
+            seg.lowercase() !in AMAZON_SLUG_IGNORED_SEGMENTS
+        } ?: return null
+        return normalizeAmazonProductSlug(candidate)
+    }
+
+    /**
+     * Normalizes a raw Amazon product title or URL path segment into a clean, readable,
+     * URL-safe hyphenated slug capped on a word boundary.
+     */
+    fun normalizeAmazonProductSlug(rawText: String, maxLength: Int = 70): String? {
+        if (rawText.isBlank()) return null
+        val decoded = try {
+            java.net.URLDecoder.decode(rawText.replace("+", "%2B"), "UTF-8")
+        } catch (_: Exception) {
+            rawText
+        }
+        val cleaned = decoded
+            .replace("'", "")
+            .replace("\u2019", "")
+            .replace(Regex("[^A-Za-z0-9]+"), "-")
+            .trim('-')
+
+        if (cleaned.length < 3) return null
+        if (cleaned.all { it.isDigit() || it == '-' }) return null
+        if (cleaned.lowercase() in AMAZON_SLUG_REJECTED_NORMALIZED) return null
+
+        if (cleaned.length <= maxLength) return cleaned
+
+        val truncated = cleaned.take(maxLength)
+        val lastHyphen = truncated.lastIndexOf('-')
+        val bounded = if (lastHyphen >= 16) truncated.substring(0, lastHyphen) else truncated
+        return bounded.trim('-').takeIf { it.length >= 3 }
+    }
+
+    /**
+     * Returns true when [url] is an Amazon product detail link (/dp/<ASIN>, /gp/product/<ASIN>,
+     * /gp/aw/d/<ASIN>) that does not yet carry a readable product name slug in its path.
+     */
+    fun isBareAmazonProductUrl(url: String): Boolean {
+        return try {
+            val uri = Uri.parse(url.trim())
+            val host = UrlSecurityValidator.extractHost(url).ifEmpty { uri.host?.lowercase().orEmpty() }
+            val path = uri.path.orEmpty()
+            host != "a.co" && isAmazonHost(host) && isAmazonProductPath(path) && extractAmazonExistingSlug(path) == null
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    /**
+     * Applies a normalized product slug to a canonical Amazon product URL, preserving scheme,
+     * host, allowed query parameters (such as smid/m/aod/tag), and fragment.
+     */
+    fun applyAmazonProductSlug(url: String, slug: String): String {
+        val normalizedSlug = normalizeAmazonProductSlug(slug) ?: return url
+        return try {
+            val uri = Uri.parse(url.trim())
+            val host = UrlSecurityValidator.extractHost(url).ifEmpty { uri.host?.lowercase().orEmpty() }
+            if (!isAmazonHost(host)) return url
+            val asin = extractAmazonAsin(uri.path) ?: return url
+            val targetPath = "/$normalizedSlug/dp/$asin"
+            if (uri.path == targetPath) return url
+            uri.buildUpon().path(targetPath).build().toString().removeSuffix("?")
+        } catch (_: Exception) {
+            url
+        }
     }
 
     private fun cleanAmpPathSuffix(uri: Uri, strippedParams: MutableList<StrippedParam>): Uri {
@@ -1009,23 +1206,43 @@ object LinkCleaner {
         return uri
     }
 
-    private fun cleanAmazonPath(uri: Uri, strippedParams: MutableList<StrippedParam>): Uri {
+    private fun cleanAmazonPath(
+        uri: Uri,
+        strippedParams: MutableList<StrippedParam>,
+        includeAmazonProductName: Boolean = false
+    ): Uri {
         val path = uri.path ?: return uri
 
-        // Condense /Product-Title-Slug/dp/<ASIN>/ref=... or /gp/product/<ASIN>/... to /dp/<ASIN>
-        val asinMatch = AMAZON_ASIN_REGEX.find(path)
-        if (asinMatch != null) {
-            val asin = asinMatch.groupValues[1].uppercase()
-            val canonicalPath = "/dp/$asin"
+        val asin = extractAmazonAsin(path)
+        if (asin != null) {
+            val existingSlug = if (includeAmazonProductName) extractAmazonExistingSlug(path) else null
+            val canonicalPath = if (existingSlug != null) "/$existingSlug/dp/$asin" else "/dp/$asin"
+
             if (path != canonicalPath && path != "$canonicalPath/") {
-                strippedParams.add(
-                    StrippedParam(
-                        key = "amazon_path_slug",
-                        value = path,
-                        category = "Amazon Canonicalizer",
-                        description = "Condensed verbose product path & ref= slug to canonical /dp/$asin"
+                val refIndex = path.indexOf("/ref=")
+                if (existingSlug != null && refIndex > 0) {
+                    strippedParams.add(
+                        StrippedParam(
+                            key = "ref=",
+                            value = path.substring(refIndex),
+                            category = "Amazon Telemetry",
+                            description = "Stripped embedded /ref= path referral tracker while preserving product name"
+                        )
                     )
-                )
+                } else {
+                    strippedParams.add(
+                        StrippedParam(
+                            key = "amazon_path_slug",
+                            value = path,
+                            category = "Amazon Canonicalizer",
+                            description = if (existingSlug != null) {
+                                "Normalized product path to readable /$existingSlug/dp/$asin"
+                            } else {
+                                "Condensed verbose product path & ref= slug to canonical /dp/$asin"
+                            }
+                        )
+                    )
+                }
                 return uri.buildUpon().path(canonicalPath).build()
             }
         }

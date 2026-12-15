@@ -19,6 +19,10 @@ class PreferencesManager(context: Context) {
     private val _keepAmazonAffiliate = MutableStateFlow(prefs.getBoolean(KEY_KEEP_AMAZON, false))
     val keepAmazonAffiliate: StateFlow<Boolean> = _keepAmazonAffiliate.asStateFlow()
 
+    private val _includeAmazonProductName =
+        MutableStateFlow(prefs.getBoolean(KEY_INCLUDE_AMAZON_PRODUCT_NAME, true))
+    val includeAmazonProductName: StateFlow<Boolean> = _includeAmazonProductName.asStateFlow()
+
     private val _strictMode = MutableStateFlow(prefs.getBoolean(KEY_STRICT_MODE, false))
     val strictMode: StateFlow<Boolean> = _strictMode.asStateFlow()
 
@@ -47,6 +51,11 @@ class PreferencesManager(context: Context) {
         _keepAmazonAffiliate.value = enabled
     }
 
+    fun setIncludeAmazonProductName(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_INCLUDE_AMAZON_PRODUCT_NAME, enabled).apply()
+        _includeAmazonProductName.value = enabled
+    }
+
     fun setStrictMode(enabled: Boolean) {
         prefs.edit().putBoolean(KEY_STRICT_MODE, enabled).apply()
         _strictMode.value = enabled
@@ -66,6 +75,7 @@ class PreferencesManager(context: Context) {
         private const val KEY_AUTO_COPY = "auto_copy_on_share"
         private const val KEY_AUTO_CLOSE = "auto_close_after_reshare"
         private const val KEY_KEEP_AMAZON = "keep_amazon_affiliate"
+        private const val KEY_INCLUDE_AMAZON_PRODUCT_NAME = "include_amazon_product_name"
         private const val KEY_STRICT_MODE = "strict_mode"
         private const val KEY_ENABLE_FB_WEBVIEW = "enable_fb_webview_expansion"
         private const val KEY_OFFLINE_ONLY_MODE = "offline_only_mode"
