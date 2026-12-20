@@ -72,8 +72,10 @@ import com.example.cleaner.GiftPublisherRegistry
 import com.example.cleaner.LinkCleaner
 import com.example.cleaner.UrlExpander
 import com.example.data.BlueskyCredentialState
+import com.example.model.LicenseInfo
 import com.example.model.ReleaseHistory
 import com.example.model.ReleaseNote
+import com.example.ui.components.LicenseNoticeCard
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -891,6 +893,11 @@ fun RulesScreen(
             }
         }
 
+        // Open-Source License (MIT-0), AI-Authorship & Brand Reservation Notice
+        item {
+            LicenseNoticeCard()
+        }
+
         // Tucked-away Diagnostics & Condensed Network Trace Export (collapsed by default)
         item {
             Card(
@@ -1133,6 +1140,12 @@ fun RulesScreen(
                         text = "Release Date: ${ReleaseHistory.RELEASES.first().releaseDate} • Vibe-Coded Proof of Concept",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.outline
+                    )
+                    Spacer(modifier = Modifier.height(2.dp))
+                    Text(
+                        text = "License: ${LicenseInfo.SHORT_NAME} • Brand Reserved",
+                        style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
+                        color = MaterialTheme.colorScheme.primary
                     )
                     Spacer(modifier = Modifier.height(10.dp))
                     Surface(

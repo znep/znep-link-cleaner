@@ -34,6 +34,23 @@ object ReleaseHistory {
 
     val RELEASES = listOf(
         ReleaseNote(
+            version = "32.0",
+            buildNumber = 32,
+            releaseDate = "December 20, 2026",
+            title = "MIT-0 (MIT No Attribution) Open-Source License, AI-Authorship Provenance & ZnepLinkCleaner Brand Reservation Notice",
+            userPrompt = "There is no stated license is there? Suggest one, considering the questionable copyright status of AI generated code to start. [Selected: MIT-0 (public-domain style, no attribution, keeps disclaimer); Yes, clarify AI authorship and reserve ZnepLinkCleaner trademarks; GitHub repo, web portal, and in-app screen (v32.0)]",
+            highlights = listOf(
+                "Adopted the OSI-approved MIT No Attribution (MIT-0) open-source license in an unmodified root LICENSE file so GitHub automatically detects and badges MIT-0 while preserving the AS-IS warranty and no-liability disclaimer without requiring copyright attribution on AI-generated code",
+                "Added a companion NOTICE document clarifying AI-authorship provenance (MIT-0 applies to the fullest extent of any copyrightable human direction/edits while asserting no copyright over purely AI-generated output) and reserving the ZnepLinkCleaner, Zlc, znep.com, linkcleaner.znep.com, and com.znep.linkcleaner brand identifiers",
+                "Added a collapsed-by-default License & Brand Notice (MIT-0) card in the Android app's Protection tab with plain-English AI-authorship and trademark callouts, scrollable verbatim MIT-0 text, one-tap Copy License, GitHub LICENSE link, and an About card license indicator",
+                "Surfaced the MIT-0 license badge, dedicated License & Brand Notice section (with collapsible verbatim license text), and v32.0 prompt-tracked release history across README.md, CHANGELOG.md, download_portal/index.html, and download_portal/repo.html"
+            ),
+            technicalDetails = listOf(
+                "Created canonical SPDX MIT-0 /LICENSE, companion /NOTICE, LicenseInfo.kt, and LicenseNoticeCard.kt",
+                "Wired LicenseNoticeCard and MIT-0 metadata into RulesScreen.kt; synced v32.0 release notes, MIT-0 badges, and versioned APK links across ReleaseNotes.kt, README.md, CHANGELOG.md, download_portal/index.html, download_portal/repo.html, and ExampleRobolectricTest.kt; bumped versionCode to 32 / versionName to 32.0"
+            )
+        ),
+        ReleaseNote(
             version = "31.0",
             buildNumber = 31,
             releaseDate = "December 20, 2026",

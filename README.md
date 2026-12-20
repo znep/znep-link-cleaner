@@ -1,19 +1,37 @@
-# ZnepLinkCleaner (`com.znep.linkcleaner`) — v31.0 (Build 31)
+# ZnepLinkCleaner (`com.znep.linkcleaner`) — v32.0 (Build 32)
 
 > **[ VIBE-CODED PROOF OF CONCEPT ]**
 > **ZnepLinkCleaner** is a 100% vibe-coded proof of concept Android application and web portal ([https://linkcleaner.znep.com](https://linkcleaner.znep.com)) with public source & prompt-tracked Git history at **[https://github.com/znep/znep-link-cleaner](https://github.com/znep/znep-link-cleaner)**. Built iteratively through natural-language prompts in Google AI Studio, every prompt that modified the application and its corresponding changes are permanently recorded in each separate Git commit message, this `README.md`, `CHANGELOG.md`, `ReleaseNotes.kt`, the in-app **Protection / Rules** tab, and on the public web portal (`index.html` & `repo.html`).
 
 ---
 
+## License, AI-Authorship & Brand Notice (`MIT-0`)
+
+- **Code License (`MIT-0`)**: Released under the OSI-approved **[MIT No Attribution (`MIT-0`)](LICENSE)** license — a public-domain-style permissive license with no attribution requirement and an explicit **AS-IS / no-warranty / no-liability** disclaimer.
+- **AI-Authorship & Provenance**: Because ZnepLinkCleaner is a vibe-coded proof of concept and the copyright status of AI-generated code varies by jurisdiction, `MIT-0` applies to the fullest extent of any copyrightable human architecture, curation, or edits, while no copyright claim is asserted over purely AI-generated output. In all cases, the software is provided strictly **"AS IS"** without warranty or liability.
+- **Trademark & Brand Reservation**: See **[`NOTICE`](NOTICE)**. The `MIT-0` code license does **not** grant trademark or brand rights to **`ZnepLinkCleaner`**, the **`Zlc`** logo/monogram, **`znep.com`**, **`linkcleaner.znep.com`**, or **`com.znep.linkcleaner`**, which remain reserved by Marc Slemko. Forks should use their own name, icon, and package identifier (truthful factual references like *"based on ZnepLinkCleaner"* are welcome).
+
+---
+
 ## Standing Maintenance Rules (Mandatory)
-1. **Always Include Full Release History & Prompts**: Every modification to the app must add a new version entry to `ReleaseNotes.kt`, `README.md`, `CHANGELOG.md`, `download_portal/index.html`, and `download_portal/repo.html`, including the exact `userPrompt` that triggered the change, while preserving all prior releases (`v1.0.0` – `v31.0`+).
+1. **Always Include Full Release History & Prompts**: Every modification to the app must add a new version entry to `ReleaseNotes.kt`, `README.md`, `CHANGELOG.md`, `download_portal/index.html`, and `download_portal/repo.html`, including the exact `userPrompt` that triggered the change, while preserving all prior releases (`v1.0.0` – `v32.0`+).
 2. **Preserve Vibe-Coded Proof of Concept Messaging**: Maintain clear messaging in the app, GitHub repository, and web portal that this project is a vibe-coded proof of concept.
 3. **Host Public Web Portal on GitHub Pages (Zero-Token GitHub Actions)**: Serve `https://linkcleaner.znep.com` directly via GitHub Pages and GitHub Releases automated by `.github/workflows/release-and-pages.yml` (no local container web server or container PAT), with the portal APK download linking directly to `ZnepLinkCleaner-v<version>.apk`.
 4. **Public GitHub Repo (`https://github.com/znep/znep-link-cleaner`) & Automated Prompt-Tracked Releases**: Pushing `main` triggers GitHub Actions to auto-extract the latest `User Prompt:` and `Changes:` from `ReleaseNotes.kt`, create the annotated `v<version>` tag, compile and upload `ZnepLinkCleaner-v<version>.apk`, `ZnepLinkCleaner.bundle`, `ZnepLinkCleaner-git.zip`, and `ZnepLinkCleaner-v<version>-source.zip` to GitHub Releases, refresh `git_commits.json`, and deploy `https://linkcleaner.znep.com`.
 
 ---
 
-## Complete Release Notes & Vibe-Coding Prompt History (`v1.0.0` – `v31.0`)
+## Complete Release Notes & Vibe-Coding Prompt History (`v1.0.0` – `v32.0`)
+
+### `v32.0` (Build 32) — December 20, 2026
+**MIT-0 (MIT No Attribution) Open-Source License, AI-Authorship Provenance & ZnepLinkCleaner Brand Reservation Notice**
+- **User Prompt**:
+  > *"There is no stated license is there? Suggest one, considering the questionable copyright status of AI generated code to start. [Selected: MIT-0 (public-domain style, no attribution, keeps disclaimer); Yes, clarify AI authorship and reserve ZnepLinkCleaner trademarks; GitHub repo, web portal, and in-app screen (v32.0)]"*
+- **Changes**:
+  - Adopted the OSI-approved **MIT No Attribution (`MIT-0`)** open-source license in an unmodified root [`LICENSE`](LICENSE) file so GitHub automatically detects and badges `MIT-0` while preserving the **AS-IS** warranty and no-liability disclaimer without requiring copyright attribution on AI-generated code.
+  - Added a companion [`NOTICE`](NOTICE) document clarifying AI-authorship provenance (`MIT-0` applies to the fullest extent of any copyrightable human direction/edits while asserting no copyright over purely AI-generated output) and reserving the `ZnepLinkCleaner`, `Zlc`, `znep.com`, `linkcleaner.znep.com`, and `com.znep.linkcleaner` brand identifiers.
+  - Added a collapsed-by-default **License & Brand Notice (`MIT-0`)** card in the Android app's Protection tab (`LicenseNoticeCard.kt` & `LicenseInfo.kt`) with plain-English AI-authorship and trademark callouts, scrollable verbatim `MIT-0` text, one-tap **Copy License**, **GitHub LICENSE** link, and an About card license indicator.
+  - Surfaced the `MIT-0` license badge, dedicated **License, AI-Authorship & Brand Notice** section (with collapsible verbatim license text), and `v32.0` prompt-tracked release history across `README.md`, `CHANGELOG.md`, `download_portal/index.html`, and `download_portal/repo.html`.
 
 ### `v31.0` (Build 31) — December 20, 2026
 **Syndicated Free Reprint Discovery (All Publishers), Abbreviation-Aware Strict Verification & Persistent Local HTTP Telemetry Stats Tab with JSON/Text Export**

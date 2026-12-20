@@ -1,0 +1,38 @@
+ZnepLinkCleaner — AI-Authorship, Warranty & Brand Reservation Notice
+=====================================================================
+
+1. CODE LICENSE (SPDX: MIT-0 / MIT No Attribution)
+--------------------------------------------------
+The source code and documentation in this repository are released under the
+MIT No Attribution (MIT-0) License (see the accompanying LICENSE file). You may
+use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies
+of the software without restriction and without any attribution requirement.
+
+2. AI-AUTHORSHIP & COPYRIGHT STATUS
+-----------------------------------
+ZnepLinkCleaner is a "Vibe-Coded Proof of Concept" built iteratively through
+natural-language prompts in Google AI Studio. Because the copyright status of
+AI-generated code varies by jurisdiction and remains legally unsettled:
+  - To the extent that any human-authored architecture, curation, prompt
+    direction, or edits in this repository are eligible for copyright
+    protection, they are permissively licensed under MIT-0.
+  - To the extent that purely AI-generated portions are not eligible for
+    copyright protection, no copyright claim is asserted over them.
+  - In all cases, the software is provided strictly "AS IS", without warranty
+    or liability of any kind, as stated in the MIT-0 disclaimer.
+
+3. TRADEMARK & BRAND RESERVATION
+--------------------------------
+The MIT-0 code license does NOT grant permission to use the trade names,
+trademarks, service marks, logos, package identifiers, or domain names of the
+project owner, Marc Slemko, including:
+  - "ZnepLinkCleaner"
+  - The "Zlc" monogram / cyberpunk logo identity
+  - "znep.com" and "linkcleaner.znep.com"
+  - The Android application ID "com.znep.linkcleaner"
+
+You are free to fork, modify, and redistribute the codebase under your own
+name, icon, and package identifier, and you may make truthful, factual
+statements describing the origin of your fork (for example, "based on
+ZnepLinkCleaner"), provided you do not imply official endorsement or
+affiliation with Marc Slemko or znep.com.

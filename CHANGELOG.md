@@ -1,9 +1,19 @@
 # Changelog — ZnepLinkCleaner (`com.znep.linkcleaner`)
 
-> **VIBE-CODED PROOF OF CONCEPT**
-> Every release of **ZnepLinkCleaner** ([https://linkcleaner.znep.com](https://linkcleaner.znep.com) | Public GitHub: **[https://github.com/znep/znep-link-cleaner](https://github.com/znep/znep-link-cleaner)**) is built iteratively via natural-language prompts. This changelog records every functional release (`v1.0.0` through `v31.0`), the exact user prompt that modified the application, and the resulting engineering changes.
+> **VIBE-CODED PROOF OF CONCEPT • MIT-0 LICENSE**
+> Every release of **ZnepLinkCleaner** ([https://linkcleaner.znep.com](https://linkcleaner.znep.com) | Public GitHub: **[https://github.com/znep/znep-link-cleaner](https://github.com/znep/znep-link-cleaner)** | License: **[MIT-0](LICENSE)** & **[Brand/AI Notice](NOTICE)**) is built iteratively via natural-language prompts. This changelog records every functional release (`v1.0.0` through `v32.0`), the exact user prompt that modified the application, and the resulting engineering changes.
 
 ---
+
+## [v32.0] — Build 32 (December 20, 2026)
+### MIT-0 (MIT No Attribution) Open-Source License, AI-Authorship Provenance & ZnepLinkCleaner Brand Reservation Notice
+- **Triggering User Prompt**:
+  > *"There is no stated license is there? Suggest one, considering the questionable copyright status of AI generated code to start. [Selected: MIT-0 (public-domain style, no attribution, keeps disclaimer); Yes, clarify AI authorship and reserve ZnepLinkCleaner trademarks; GitHub repo, web portal, and in-app screen (v32.0)]"*
+- **Highlights**:
+  - Adopted the OSI-approved **MIT No Attribution (`MIT-0`)** open-source license in an unmodified root [`LICENSE`](LICENSE) file so GitHub automatically detects and badges `MIT-0` while preserving the **AS-IS** warranty and no-liability disclaimer without requiring copyright attribution on AI-generated code.
+  - Added a companion [`NOTICE`](NOTICE) document clarifying AI-authorship provenance (`MIT-0` applies to the fullest extent of any copyrightable human direction/edits while asserting no copyright over purely AI-generated output) and reserving the `ZnepLinkCleaner`, `Zlc`, `znep.com`, `linkcleaner.znep.com`, and `com.znep.linkcleaner` brand identifiers.
+  - Added a collapsed-by-default **License & Brand Notice (`MIT-0`)** card in the Android app's Protection tab (`LicenseNoticeCard.kt` & `LicenseInfo.kt`) with plain-English AI-authorship and trademark callouts, scrollable verbatim `MIT-0` text, one-tap **Copy License**, **GitHub LICENSE** link, and an About card license indicator.
+  - Surfaced the `MIT-0` license badge, dedicated **License, AI-Authorship & Brand Notice** section (with collapsible verbatim license text), and `v32.0` prompt-tracked release history across `README.md`, `CHANGELOG.md`, `download_portal/index.html`, and `download_portal/repo.html`.
 
 ## [v31.0] — Build 31 (December 20, 2026)
 ### Syndicated Free Reprint Discovery (All Publishers), Abbreviation-Aware Strict Verification & Persistent Local HTTP Telemetry Stats Tab with JSON/Text Export

@@ -658,16 +658,37 @@ class ExampleRobolectricTest {
     @Test
     fun `verify full release notes history completeness and prompts`() {
         val releases = com.example.model.ReleaseHistory.RELEASES
-        assertEquals(31, releases.size)
-        assertEquals("31.0", releases.first().version)
+        assertEquals(32, releases.size)
+        assertEquals("32.0", releases.first().version)
         assertEquals("1.0.0", releases.last().version)
         assertEquals("https://github.com/znep/znep-link-cleaner", com.example.model.ReleaseHistory.GITHUB_REPO_URL)
         assertTrue(releases.all { it.highlights.isNotEmpty() })
         assertTrue(releases.all { it.userPrompt.isNotBlank() })
         assertTrue(com.example.model.ReleaseHistory.VIBE_CODED_POC_NOTICE.contains("VIBE-CODED PROOF OF CONCEPT"))
 
-        // Verify linked GitHub files (README.md, CHANGELOG.md) and published portal files (index.html, repo.html) stay in sync
+        // Verify MIT-0 in-app LicenseInfo constants
+        assertEquals("MIT-0", com.example.model.LicenseInfo.SPDX_ID)
+        assertTrue(com.example.model.LicenseInfo.VERBATIM_MIT_0_TEXT.contains("MIT No Attribution"))
+        assertTrue(com.example.model.LicenseInfo.VERBATIM_MIT_0_TEXT.contains("WITHOUT WARRANTY OF ANY KIND"))
+        assertTrue(com.example.model.LicenseInfo.AI_AUTHORSHIP_NOTICE.contains("vibe-coded proof of concept"))
+        assertTrue(com.example.model.LicenseInfo.BRAND_RESERVATION_NOTICE.contains("ZnepLinkCleaner"))
+        assertTrue(com.example.model.LicenseInfo.formattedClipboardText().contains("TRADEMARK & BRAND RESERVATION"))
+
+        // Verify linked GitHub files (README.md, CHANGELOG.md, LICENSE, NOTICE) and published portal files stay in sync
         val rootDir = java.io.File("..").canonicalFile
+        val licenseFile = java.io.File(rootDir, "LICENSE")
+        if (licenseFile.exists()) {
+            val licenseText = licenseFile.readText()
+            assertTrue("Root LICENSE must be canonical MIT No Attribution", licenseText.startsWith("MIT No Attribution"))
+            assertTrue("Root LICENSE must contain AS IS warranty disclaimer", licenseText.contains("PROVIDED \"AS IS\""))
+        }
+        val noticeFile = java.io.File(rootDir, "NOTICE")
+        if (noticeFile.exists()) {
+            val noticeText = noticeFile.readText()
+            assertTrue("NOTICE must clarify AI-authorship provenance", noticeText.contains("AI-AUTHORSHIP"))
+            assertTrue("NOTICE must reserve ZnepLinkCleaner brand", noticeText.contains("ZnepLinkCleaner") && noticeText.contains("znep.com"))
+        }
+
         val syncFiles = listOf(
             java.io.File(rootDir, "README.md"),
             java.io.File(rootDir, "CHANGELOG.md"),
@@ -680,6 +701,10 @@ class ExampleRobolectricTest {
                 assertTrue(
                     "File ${file.name} is missing public GitHub repository URL",
                     content.contains("https://github.com/znep/znep-link-cleaner")
+                )
+                assertTrue(
+                    "File ${file.name} is missing MIT-0 license reference",
+                    content.contains("MIT-0")
                 )
                 for (release in releases) {
                     assertTrue(
