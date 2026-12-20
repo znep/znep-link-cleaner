@@ -4,6 +4,12 @@ ZnepLinkCleaner — Release Metadata Extractor, Commit Explorer Exporter &
 Optional Local Workstation GitHub Sync Helper.
 
 Primary CI/CD usage (zero-token, invoked by `.github/workflows/release-and-pages.yml`):
+  - `python3 scripts/sync_github.py --amend-release-commit [--push]`
+    Auto-amends `HEAD` with the canonical title, `User Prompt`, and `Changes` from
+    `ReleaseNotes.kt` if `HEAD` bumped `versionName` and lacks `User Prompt:`.
+  - `python3 scripts/sync_github.py --backfill-prompt-commits [--since-tag v26.0] [--push]`
+    One-time deterministic `commit-tree` replay for historical release commits missing
+    `User Prompt:`, preserving file trees and non-release commits while moving tags.
   - `python3 scripts/sync_github.py --extract-release-meta [--notes-out <path>]`
     Reads `versionName` from `app/build.gradle.kts` and the matching title, verbatim
     `userPrompt`, and `highlights` from `ReleaseNotes.kt` so GitHub Actions can create
@@ -57,35 +63,45 @@ def run_git(args, env=None, check=True, cwd=ROOT_DIR):
     )
 
 
-def get_current_version_name():
+def parse_version_name_from_gradle_text(gradle_text):
+    """Extracts versionName from Gradle Kotlin DSL file content."""
+    if not gradle_text:
+        return ""
+    m = re.search(r'versionName\s*=\s*"([^"]+)"', gradle_text)
+    return m.group(1).strip() if m else ""
+
+
+def get_current_version_name(cwd=ROOT_DIR):
     """Reads versionName from app/build.gradle.kts."""
-    gradle_path = os.path.join(ROOT_DIR, "app", "build.gradle.kts")
+    gradle_path = os.path.join(cwd, "app", "build.gradle.kts")
     try:
         if os.path.exists(gradle_path):
             with open(gradle_path, "r", encoding="utf-8") as f:
-                m = re.search(r'versionName\s*=\s*"([^"]+)"', f.read())
-                if m:
-                    return m.group(1)
+                ver = parse_version_name_from_gradle_text(f.read())
+                if ver:
+                    return ver
     except Exception:
         pass
     return "25.0"
 
 
-def extract_release_metadata(version=None):
+def extract_release_metadata(version=None, notes_path=None, cwd=ROOT_DIR):
     """
     Extracts structured release metadata (version, tag_name, title, user_prompt,
-    highlights, subject, notes_markdown) for `version` (defaults to current versionName
-    in app/build.gradle.kts) from ReleaseNotes.kt.
+    highlights, subject, notes_markdown, found) for `version` (defaults to current
+    versionName in app/build.gradle.kts) from ReleaseNotes.kt.
     """
-    ver = version or get_current_version_name()
+    ver = version or get_current_version_name(cwd=cwd)
     tag_name = f"v{ver}"
-    notes_path = os.path.join(
-        ROOT_DIR, "app", "src", "main", "java", "com", "example", "model", "ReleaseNotes.kt"
-    )
+    if notes_path is None:
+        notes_path = os.path.join(
+            cwd, "app", "src", "main", "java", "com", "example", "model", "ReleaseNotes.kt"
+        )
 
     title = f"ZnepLinkCleaner {tag_name}"
     user_prompt = ""
     highlights = []
+    found = False
 
     if os.path.exists(notes_path):
         with open(notes_path, "r", encoding="utf-8") as f:
@@ -99,6 +115,7 @@ def extract_release_metadata(version=None):
         )
         m = block_pattern.search(notes_text)
         if m:
+            found = True
             title = m.group(1).replace('\\"', '"').replace("\\$", "$").strip()
             user_prompt = m.group(2).replace('\\"', '"').replace("\\$", "$").strip()
             # Walk forward from the opening '(' of highlights = listOf(...) respecting quotes/escapes
@@ -149,6 +166,354 @@ def extract_release_metadata(version=None):
         "user_prompt": user_prompt,
         "highlights": highlights,
         "notes_markdown": notes_markdown,
+        "found": found,
+    }
+
+
+def format_release_commit_message(meta):
+    """Formats the canonical prompt-annotated Git commit message for a release."""
+    return f"{meta['subject']}\n\n{meta['notes_markdown']}\n"
+
+
+def get_version_name_at_commit(sha, cwd=ROOT_DIR):
+    """Reads versionName from app/build.gradle.kts at a specific Git commit."""
+    res = run_git(["show", f"{sha}:app/build.gradle.kts"], check=False, cwd=cwd)
+    if res.returncode != 0:
+        return ""
+    return parse_version_name_from_gradle_text(res.stdout)
+
+
+def get_commit_message(sha, cwd=ROOT_DIR):
+    """Returns the full commit message (subject + body) for a commit SHA."""
+    res = run_git(["log", "-1", "--format=%B", sha], check=False, cwd=cwd)
+    return res.stdout if res.returncode == 0 else ""
+
+
+def commit_has_user_prompt(sha, cwd=ROOT_DIR):
+    """Returns True if the commit message already includes a User Prompt section."""
+    return "user prompt:" in get_commit_message(sha, cwd=cwd).lower()
+
+
+def detect_release_version_bump(sha="HEAD", cwd=ROOT_DIR):
+    """
+    Returns the new versionName if `sha` changed `versionName` in app/build.gradle.kts
+    compared to its first parent (or if `sha` is the root commit), otherwise "".
+    """
+    cur_ver = get_version_name_at_commit(sha, cwd=cwd)
+    if not cur_ver:
+        return ""
+    parents_res = run_git(["rev-list", "--parents", "-n", "1", sha], check=False, cwd=cwd)
+    if parents_res.returncode != 0:
+        return ""
+    parts = parents_res.stdout.strip().split()
+    if len(parts) <= 1:
+        return cur_ver
+    prev_ver = get_version_name_at_commit(parts[1], cwd=cwd)
+    return cur_ver if cur_ver != prev_ver else ""
+
+
+def get_commit_identities(sha, cwd=ROOT_DIR):
+    """Returns author/committer names, emails, and ISO-8601 dates for a commit."""
+    res = run_git(
+        ["log", "-1", "--format=%an%x1f%ae%x1f%aI%x1f%cn%x1f%ce%x1f%cI", sha],
+        check=True,
+        cwd=cwd,
+    )
+    parts = res.stdout.rstrip("\r\n").split("\x1f")
+    if len(parts) < 6:
+        return {
+            "author_name": AUTHOR_ENV["GIT_AUTHOR_NAME"],
+            "author_email": AUTHOR_ENV["GIT_AUTHOR_EMAIL"],
+            "author_date": "",
+            "committer_name": AUTHOR_ENV["GIT_COMMITTER_NAME"],
+            "committer_email": AUTHOR_ENV["GIT_COMMITTER_EMAIL"],
+            "committer_date": "",
+        }
+    return {
+        "author_name": parts[0] or AUTHOR_ENV["GIT_AUTHOR_NAME"],
+        "author_email": parts[1] or AUTHOR_ENV["GIT_AUTHOR_EMAIL"],
+        "author_date": parts[2],
+        "committer_name": parts[3] or AUTHOR_ENV["GIT_COMMITTER_NAME"],
+        "committer_email": parts[4] or AUTHOR_ENV["GIT_COMMITTER_EMAIL"],
+        "committer_date": parts[5],
+    }
+
+
+def amend_head_if_release_missing_prompt(
+    push=False, remote="origin", branch="main", cwd=ROOT_DIR, notes_path=None
+):
+    """
+    Auto-amends HEAD with the canonical subject, User Prompt, and Changes from ReleaseNotes.kt
+    ONLY when HEAD bumped `versionName` in app/build.gradle.kts AND its commit message does
+    not yet contain `User Prompt:`.
+    """
+    orig_sha = run_git(["rev-parse", "HEAD"], check=True, cwd=cwd).stdout.strip()
+    bumped_ver = detect_release_version_bump("HEAD", cwd=cwd)
+    if not bumped_ver:
+        return {
+            "amended": False,
+            "reason": "HEAD did not bump versionName in app/build.gradle.kts (non-release commit)",
+            "orig_sha": orig_sha,
+            "new_sha": orig_sha,
+            "pushed": False,
+        }
+
+    if commit_has_user_prompt("HEAD", cwd=cwd):
+        return {
+            "amended": False,
+            "reason": f"HEAD for v{bumped_ver} already contains User Prompt:",
+            "version": bumped_ver,
+            "orig_sha": orig_sha,
+            "new_sha": orig_sha,
+            "pushed": False,
+        }
+
+    meta = extract_release_metadata(bumped_ver, notes_path=notes_path, cwd=cwd)
+    if not meta.get("found") or not meta.get("user_prompt"):
+        return {
+            "amended": False,
+            "reason": f"No userPrompt found in ReleaseNotes.kt for v{bumped_ver}",
+            "version": bumped_ver,
+            "orig_sha": orig_sha,
+            "new_sha": orig_sha,
+            "pushed": False,
+        }
+
+    # Ensure local branch points to HEAD so git bundle / refs stay aligned
+    run_git(["checkout", "-B", branch, "HEAD"], check=True, cwd=cwd)
+
+    ident = get_commit_identities("HEAD", cwd=cwd)
+    amend_env = {
+        "GIT_AUTHOR_NAME": ident["author_name"],
+        "GIT_AUTHOR_EMAIL": ident["author_email"],
+        "GIT_COMMITTER_NAME": AUTHOR_ENV["GIT_COMMITTER_NAME"],
+        "GIT_COMMITTER_EMAIL": AUTHOR_ENV["GIT_COMMITTER_EMAIL"],
+    }
+    if ident["author_date"]:
+        amend_env["GIT_AUTHOR_DATE"] = ident["author_date"]
+
+    commit_msg = format_release_commit_message(meta)
+    with tempfile.NamedTemporaryFile("w", encoding="utf-8", delete=False) as tf:
+        tf.write(commit_msg)
+        msg_path = tf.name
+
+    try:
+        run_git(["commit", "--amend", "-F", msg_path], env=amend_env, check=True, cwd=cwd)
+    finally:
+        try:
+            os.remove(msg_path)
+        except OSError:
+            pass
+
+    new_sha = run_git(["rev-parse", "HEAD"], check=True, cwd=cwd).stdout.strip()
+    diff_check = run_git(["diff", "--quiet", orig_sha, new_sha], check=False, cwd=cwd)
+    if diff_check.returncode != 0:
+        raise RuntimeError(f"Safety abort: amended tree {new_sha} differs from original {orig_sha}")
+
+    if push:
+        run_git(
+            [
+                "push",
+                f"--force-with-lease=refs/heads/{branch}:{orig_sha}",
+                remote,
+                f"refs/heads/{branch}:refs/heads/{branch}",
+            ],
+            check=True,
+            cwd=cwd,
+        )
+
+    return {
+        "amended": True,
+        "version": bumped_ver,
+        "tag_name": meta["tag_name"],
+        "orig_sha": orig_sha,
+        "new_sha": new_sha,
+        "pushed": push,
+    }
+
+
+def backfill_missing_prompt_commits(
+    since_tag="v26.0", push=False, remote="origin", branch="main", cwd=ROOT_DIR, notes_path=None
+):
+    """
+    Deterministically replays commits on `branch` after `since_tag` via `git commit-tree`
+    to populate missing `User Prompt:` and `Changes:` bodies on release commits using
+    ReleaseNotes.kt at HEAD, while leaving non-release commits and all file trees identical.
+    """
+    orig_head = run_git(["rev-parse", "HEAD"], check=True, cwd=cwd).stdout.strip()
+    run_git(["checkout", "-B", branch, "HEAD"], check=True, cwd=cwd)
+
+    base_sha = ""
+    if since_tag:
+        tag_res = run_git(["rev-list", "-n", "1", since_tag], check=False, cwd=cwd)
+        if tag_res.returncode == 0 and tag_res.stdout.strip():
+            candidate = tag_res.stdout.strip()
+            anc = run_git(["merge-base", "--is-ancestor", candidate, "HEAD"], check=False, cwd=cwd)
+            if anc.returncode == 0:
+                base_sha = candidate
+
+    rev_range = f"{base_sha}..HEAD" if base_sha else "HEAD"
+    rev_res = run_git(["rev-list", "--reverse", "--first-parent", rev_range], check=True, cwd=cwd)
+    commits = [line.strip() for line in rev_res.stdout.splitlines() if line.strip()]
+
+    # Map commit SHA -> list of tags currently pointing at it
+    tags_by_sha = {}
+    all_tags = [t.strip() for t in run_git(["tag", "-l"], check=False, cwd=cwd).stdout.splitlines() if t.strip()]
+    for t in all_tags:
+        t_sha = run_git(["rev-list", "-n", "1", t], check=False, cwd=cwd)
+        if t_sha.returncode == 0 and t_sha.stdout.strip():
+            tags_by_sha.setdefault(t_sha.stdout.strip(), []).append(t)
+
+    # Identify release commits missing `User Prompt:`
+    rewrite_messages = {}
+    rewrite_versions = {}
+    seen_versions = set()
+    for sha in commits:
+        ver = detect_release_version_bump(sha, cwd=cwd)
+        if not ver:
+            # Fallback: check if an existing v<ver> release tag points directly to this commit
+            for t in tags_by_sha.get(sha, []):
+                m = re.match(r"^v(\d+\.\d+(?:\.\d+)?)$", t)
+                if m and m.group(1) not in seen_versions:
+                    ver = m.group(1)
+                    break
+        if not ver:
+            continue
+        seen_versions.add(ver)
+        if commit_has_user_prompt(sha, cwd=cwd):
+            continue
+        meta = extract_release_metadata(ver, notes_path=notes_path, cwd=cwd)
+        if not meta.get("found") or not meta.get("user_prompt"):
+            continue
+        rewrite_messages[sha] = format_release_commit_message(meta)
+        rewrite_versions[sha] = ver
+
+    if not rewrite_messages:
+        return {
+            "backfilled": False,
+            "reason": "All release commits in range already contain User Prompt:",
+            "since_tag": since_tag,
+            "orig_head": orig_head,
+            "new_head": orig_head,
+            "rewritten_versions": [],
+            "moved_tags": [],
+            "pushed": False,
+        }
+
+    first_idx = next(i for i, sha in enumerate(commits) if sha in rewrite_messages)
+    sha_map = {}
+
+    for old_sha in commits[first_idx:]:
+        tree_sha = run_git(["rev-parse", f"{old_sha}^{{tree}}"], check=True, cwd=cwd).stdout.strip()
+        parents_line = run_git(["rev-list", "--parents", "-n", "1", old_sha], check=True, cwd=cwd).stdout.strip()
+        old_parents = parents_line.split()[1:]
+        new_parents = [sha_map.get(p, p) for p in old_parents]
+
+        ident = get_commit_identities(old_sha, cwd=cwd)
+        is_rewritten = old_sha in rewrite_messages
+        msg = rewrite_messages[old_sha] if is_rewritten else get_commit_message(old_sha, cwd=cwd)
+
+        env = os.environ.copy()
+        env.update(
+            {
+                "GIT_AUTHOR_NAME": ident["author_name"],
+                "GIT_AUTHOR_EMAIL": ident["author_email"],
+                "GIT_COMMITTER_NAME": AUTHOR_ENV["GIT_COMMITTER_NAME"] if is_rewritten else ident["committer_name"],
+                "GIT_COMMITTER_EMAIL": AUTHOR_ENV["GIT_COMMITTER_EMAIL"] if is_rewritten else ident["committer_email"],
+            }
+        )
+        if ident["author_date"]:
+            env["GIT_AUTHOR_DATE"] = ident["author_date"]
+        if ident["committer_date"]:
+            env["GIT_COMMITTER_DATE"] = ident["committer_date"]
+
+        cmd = ["git", "-c", f"safe.directory={cwd}", "commit-tree", tree_sha]
+        for p in new_parents:
+            cmd.extend(["-p", p])
+
+        res = subprocess.run(cmd, cwd=cwd, env=env, input=msg, capture_output=True, text=True, check=True)
+        sha_map[old_sha] = res.stdout.strip()
+
+    new_head = sha_map[orig_head]
+    diff_check = run_git(["diff", "--quiet", orig_head, new_head], check=False, cwd=cwd)
+    if diff_check.returncode != 0:
+        raise RuntimeError(f"Safety abort: backfilled tree {new_head} differs from original {orig_head}")
+
+    run_git(["reset", "--hard", new_head], check=True, cwd=cwd)
+
+    # Move all existing tags pointing to rewritten commits (and ensure rewritten releases are tagged)
+    moved_tags = []
+    tags_to_update = {}
+    for old_sha, new_sha in sha_map.items():
+        for t in tags_by_sha.get(old_sha, []):
+            tags_to_update[t] = (new_sha, old_sha)
+        if old_sha in rewrite_versions:
+            rel_tag = f"v{rewrite_versions[old_sha]}"
+            tags_to_update.setdefault(rel_tag, (new_sha, old_sha))
+
+    for tag_name, (target_new_sha, target_old_sha) in sorted(tags_to_update.items()):
+        m = re.match(r"^v(\d+\.\d+(?:\.\d+)?)$", tag_name)
+        tag_msg = ""
+        if m:
+            meta = extract_release_metadata(m.group(1), notes_path=notes_path, cwd=cwd)
+            if meta.get("found") and meta.get("user_prompt"):
+                tag_msg = f"Release {meta['subject']}\n\n{meta['notes_markdown']}\n"
+        if not tag_msg:
+            existing_msg = run_git(["tag", "-l", "--format=%(contents)", tag_name], check=False, cwd=cwd).stdout
+            tag_msg = existing_msg.strip() or f"Release {tag_name}"
+
+        ident = get_commit_identities(target_new_sha, cwd=cwd)
+        tag_env = {
+            "GIT_COMMITTER_NAME": AUTHOR_ENV["GIT_COMMITTER_NAME"],
+            "GIT_COMMITTER_EMAIL": AUTHOR_ENV["GIT_COMMITTER_EMAIL"],
+        }
+        if ident["committer_date"]:
+            tag_env["GIT_COMMITTER_DATE"] = ident["committer_date"]
+
+        with tempfile.NamedTemporaryFile("w", encoding="utf-8", delete=False) as tf:
+            tf.write(tag_msg)
+            tag_msg_path = tf.name
+        try:
+            run_git(
+                ["tag", "-f", "-a", tag_name, target_new_sha, "-F", tag_msg_path],
+                env=tag_env,
+                check=True,
+                cwd=cwd,
+            )
+        finally:
+            try:
+                os.remove(tag_msg_path)
+            except OSError:
+                pass
+        moved_tags.append(tag_name)
+
+    if push:
+        run_git(
+            [
+                "push",
+                f"--force-with-lease=refs/heads/{branch}:{orig_head}",
+                remote,
+                f"refs/heads/{branch}:refs/heads/{branch}",
+            ],
+            check=True,
+            cwd=cwd,
+        )
+        if moved_tags:
+            run_git(
+                ["push", "--force", remote] + [f"refs/tags/{t}" for t in moved_tags],
+                check=True,
+                cwd=cwd,
+            )
+
+    return {
+        "backfilled": True,
+        "since_tag": since_tag,
+        "orig_head": orig_head,
+        "new_head": new_head,
+        "rewritten_count": len(rewrite_messages),
+        "rewritten_versions": [rewrite_versions[s] for s in commits if s in rewrite_versions],
+        "moved_tags": moved_tags,
+        "pushed": push,
     }
 
 
@@ -481,6 +846,36 @@ def main():
         help="Optional output path to write Markdown release notes when using --extract-release-meta",
     )
     parser.add_argument(
+        "--amend-release-commit",
+        action="store_true",
+        help="Amend HEAD with User Prompt & Changes from ReleaseNotes.kt if HEAD bumped versionName and lacks User Prompt",
+    )
+    parser.add_argument(
+        "--backfill-prompt-commits",
+        action="store_true",
+        help="Deterministically replay release commits after --since-tag missing User Prompt and move their tags",
+    )
+    parser.add_argument(
+        "--since-tag",
+        default="v26.0",
+        help="Base tag boundary for --backfill-prompt-commits (default: v26.0)",
+    )
+    parser.add_argument(
+        "--push",
+        action="store_true",
+        help="Push amended/backfilled commits (using --force-with-lease) and moved tags to --remote",
+    )
+    parser.add_argument(
+        "--remote",
+        default="origin",
+        help="Git remote name for --push (default: origin)",
+    )
+    parser.add_argument(
+        "--branch",
+        default="main",
+        help="Target branch name for --amend-release-commit / --backfill-prompt-commits (default: main)",
+    )
+    parser.add_argument(
         "--export-commits-only",
         action="store_true",
         help="Regenerate download_portal/git_commits.json without pushing to GitHub",
@@ -503,6 +898,25 @@ def main():
             with open(args.notes_out, "w", encoding="utf-8") as f:
                 f.write(meta["notes_markdown"] + "\n")
         print(json.dumps(meta, indent=2))
+        return 0
+
+    if args.amend_release_commit:
+        result = amend_head_if_release_missing_prompt(
+            push=args.push,
+            remote=args.remote,
+            branch=args.branch,
+        )
+        print(json.dumps(result, indent=2))
+        return 0
+
+    if args.backfill_prompt_commits:
+        result = backfill_missing_prompt_commits(
+            since_tag=args.since_tag,
+            push=args.push,
+            remote=args.remote,
+            branch=args.branch,
+        )
+        print(json.dumps(result, indent=2))
         return 0
 
     if args.export_commits_only:

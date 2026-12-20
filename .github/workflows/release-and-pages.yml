@@ -11,6 +11,11 @@ on:
         required: false
         default: false
         type: boolean
+      backfill_prompt_commits:
+        description: "One-time backfill: rewrite v27.0+ release commits missing User Prompt and move their tags"
+        required: false
+        default: false
+        type: boolean
 
 permissions:
   contents: write
@@ -32,8 +37,27 @@ jobs:
       - name: Checkout full Git history
         uses: actions/checkout@v4
         with:
+          ref: main
           fetch-depth: 0
           fetch-tags: true
+
+      - name: Backfill missing User Prompt commit messages (v27.0+)
+        id: backfill
+        if: github.event_name == 'workflow_dispatch' && inputs.backfill_prompt_commits == true
+        run: |
+          python3 scripts/sync_github.py --backfill-prompt-commits --since-tag v26.0 --push > /tmp/backfill_result.json
+          cat /tmp/backfill_result.json
+          BACKFILLED=$(python3 -c "import json; print(str(json.load(open('/tmp/backfill_result.json')).get('backfilled', False)).lower())")
+          echo "backfilled=$BACKFILLED" >> "$GITHUB_OUTPUT"
+
+      - name: Auto-amend release commit message with User Prompt if missing
+        id: amend
+        if: inputs.backfill_prompt_commits != true
+        run: |
+          python3 scripts/sync_github.py --amend-release-commit --push > /tmp/amend_result.json
+          cat /tmp/amend_result.json
+          AMENDED=$(python3 -c "import json; print(str(json.load(open('/tmp/amend_result.json')).get('amended', False)).lower())")
+          echo "amended=$AMENDED" >> "$GITHUB_OUTPUT"
 
       - name: Extract release metadata from Gradle & ReleaseNotes.kt
         id: meta
@@ -149,6 +173,24 @@ jobs:
               --latest
           fi
 
+      - name: Refresh Git bundle & source archive on latest release after backfill
+        if: steps.backfill.outputs.backfilled == 'true' && steps.meta.outputs.should_build != 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG_NAME="${{ steps.meta.outputs.tag_name }}"
+          if gh release view "$TAG_NAME" >/dev/null 2>&1; then
+            mkdir -p release_dist
+            git bundle create "release_dist/ZnepLinkCleaner.bundle" --all
+            git archive --format=zip --output="release_dist/ZnepLinkCleaner-${TAG_NAME}-source.zip" "refs/tags/${TAG_NAME}"
+            zip -rq "release_dist/ZnepLinkCleaner-git.zip" .git
+            gh release upload "$TAG_NAME" \
+              "release_dist/ZnepLinkCleaner.bundle" \
+              "release_dist/ZnepLinkCleaner-git.zip" \
+              "release_dist/ZnepLinkCleaner-${TAG_NAME}-source.zip" \
+              --clobber
+          fi
+
   deploy-pages:
     name: Refresh Commit Explorer & Deploy GitHub Pages
     needs: release
@@ -161,6 +203,7 @@ jobs:
       - name: Checkout full Git history with latest tags
         uses: actions/checkout@v4
         with:
+          ref: main
           fetch-depth: 0
           fetch-tags: true
 
