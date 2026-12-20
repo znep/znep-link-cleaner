@@ -1,4 +1,4 @@
-# ZnepLinkCleaner (`com.znep.linkcleaner`) — v30.0 (Build 30)
+# ZnepLinkCleaner (`com.znep.linkcleaner`) — v31.0 (Build 31)
 
 > **[ VIBE-CODED PROOF OF CONCEPT ]**
 > **ZnepLinkCleaner** is a 100% vibe-coded proof of concept Android application and web portal ([https://linkcleaner.znep.com](https://linkcleaner.znep.com)) with public source & prompt-tracked Git history at **[https://github.com/znep/znep-link-cleaner](https://github.com/znep/znep-link-cleaner)**. Built iteratively through natural-language prompts in Google AI Studio, every prompt that modified the application and its corresponding changes are permanently recorded in each separate Git commit message, this `README.md`, `CHANGELOG.md`, `ReleaseNotes.kt`, the in-app **Protection / Rules** tab, and on the public web portal (`index.html` & `repo.html`).
@@ -6,14 +6,25 @@
 ---
 
 ## Standing Maintenance Rules (Mandatory)
-1. **Always Include Full Release History & Prompts**: Every modification to the app must add a new version entry to `ReleaseNotes.kt`, `README.md`, `CHANGELOG.md`, `download_portal/index.html`, and `download_portal/repo.html`, including the exact `userPrompt` that triggered the change, while preserving all prior releases (`v1.0.0` – `v30.0`+).
+1. **Always Include Full Release History & Prompts**: Every modification to the app must add a new version entry to `ReleaseNotes.kt`, `README.md`, `CHANGELOG.md`, `download_portal/index.html`, and `download_portal/repo.html`, including the exact `userPrompt` that triggered the change, while preserving all prior releases (`v1.0.0` – `v31.0`+).
 2. **Preserve Vibe-Coded Proof of Concept Messaging**: Maintain clear messaging in the app, GitHub repository, and web portal that this project is a vibe-coded proof of concept.
 3. **Host Public Web Portal on GitHub Pages (Zero-Token GitHub Actions)**: Serve `https://linkcleaner.znep.com` directly via GitHub Pages and GitHub Releases automated by `.github/workflows/release-and-pages.yml` (no local container web server or container PAT), with the portal APK download linking directly to `ZnepLinkCleaner-v<version>.apk`.
 4. **Public GitHub Repo (`https://github.com/znep/znep-link-cleaner`) & Automated Prompt-Tracked Releases**: Pushing `main` triggers GitHub Actions to auto-extract the latest `User Prompt:` and `Changes:` from `ReleaseNotes.kt`, create the annotated `v<version>` tag, compile and upload `ZnepLinkCleaner-v<version>.apk`, `ZnepLinkCleaner.bundle`, `ZnepLinkCleaner-git.zip`, and `ZnepLinkCleaner-v<version>-source.zip` to GitHub Releases, refresh `git_commits.json`, and deploy `https://linkcleaner.znep.com`.
 
 ---
 
-## Complete Release Notes & Vibe-Coding Prompt History (`v1.0.0` – `v30.0`)
+## Complete Release Notes & Vibe-Coding Prompt History (`v1.0.0` – `v31.0`)
+
+### `v31.0` (Build 31) — December 20, 2026
+**Syndicated Free Reprint Discovery (All Publishers), Abbreviation-Aware Strict Verification & Persistent Local HTTP Telemetry Stats Tab with JSON/Text Export**
+- **User Prompt**:
+  > *"The current app can't find non paywalled versions of https://www.seattletimes.com/seattle-news/climate-lab/secret-planning-ahead-of-massive-amazon-data-centers-in-wa-sparks-fury/ I found it syndicated without a paywall at https://www.chronline.com/stories/secret-planning-ahead-of-massive-amazon-data-centers-in-washington-state-sparks-fury,413768 Can we enhance the app to find this, and can it generalize beyond the Seattle Times? [Selected: Direct on-device news feeds and web search (no API keys); Strictly verified syndicated reprints only; Run in parallel with Archives and Gift Links on one tap] / I'd also like to add tracking for all external HTTP requests by category so there are summaries of how often each works and fails stored locally. For example, it should make it clear that the reddit automated lookups are always failing. This should appear on a separate stats page and not clutter the main UI. Also maintain a log over time showing requests and responses, failures, successes that can be exported easily for analysis to improve future versions and remove or enhance lookups that never work."*
+- **Changes**:
+  - Added general-purpose, zero-API-key **Syndicated Free Reprint Discovery** (`SyndicatedReprintDiscoveryEngine`) running in parallel with Gift Links and Web Archives on one tap across Bing News RSS, Google News RSS (offline Base64 protobuf URL decode + source-domain bridge fallback), and DuckDuckGo HTML — generalizing beyond *The Seattle Times* to any paywalled publisher.
+  - Built abbreviation-aware headline fingerprinting & matching (expanding US state abbreviations like `WA` <-> `Washington` and stripping redundant `"state"` tokens, plus extracting authors, publisher name, and lead snippets during existing probes) so copy-edited reprints like Seattle Times -> Chronline match cleanly.
+  - Enforced a strict two-stage verification gate requiring live full-article editorial HTML (never paywalled mirrors) plus reprint identity proof (canonical link, headline + byline/origin-publisher/wire-credit/lead-shingle match, or `>=85%` near-verbatim headline match), with a collapsible Rejected Candidates inspector and one-tap **Copy Link / Copy Bundle / Share / Open** actions.
+  - Added persistent local SQLite HTTP telemetry (Room `v1 -> v2` non-destructive migration) tracking every outbound request across 17 categories (Expansion, Access Probes, Gift Links, Syndicated Reprints, Web Archives) with an explicit outcome taxonomy distinguishing `OK` (`2xx/3xx`) and `Not Found` (`404`) from `Blocked` (`401/403/451`), `Rate-Limited` (`429/CAPTCHA`), and `Network Errors`.
+  - Added a dedicated **Stats** bottom navigation tab (keeping the main Clean screen uncluttered) featuring lifetime per-category reliability bars, a prominent **Consistently Failing Lookups** alert banner (immediately flagging broken endpoints like Reddit automated lookups), a filterable/expandable chronological request & response log (2,000-entry rolling buffer with automatic query-token redaction), and one-tap **Share JSON**, **Save JSON**, **Copy Summary**, and **Reset** controls.
 
 ### `v30.0` (Build 30) — December 14, 2026
 **Amazon Product Page Allowlist Sanitization (`lv`, `rsd`, `edk`, `social_share`, `channelId`, `plpRedirect`), Seller-Offer Preservation & Readable Product Name URLs**

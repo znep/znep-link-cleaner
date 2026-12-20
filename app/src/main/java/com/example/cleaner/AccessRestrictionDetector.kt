@@ -139,6 +139,39 @@ object AccessRestrictionDetector {
         "/login", "/signin", "/sign-in", "/account/login", "/register"
     )
 
+    private val META_AUTHOR_REGEX = Regex(
+        """<meta[^>]+(?:name|property)\s*=\s*["'](?:author|article:author|byl|parsely-author|dc\.creator)["'][^>]+content\s*=\s*["']([^"']{2,120})["']""",
+        RegexOption.IGNORE_CASE
+    )
+    private val META_AUTHOR_CONTENT_FIRST_REGEX = Regex(
+        """<meta[^>]+content\s*=\s*["']([^"']{2,120})["'][^>]+(?:name|property)\s*=\s*["'](?:author|article:author|byl|parsely-author|dc\.creator)["']""",
+        RegexOption.IGNORE_CASE
+    )
+    private val JSON_LD_AUTHOR_NAME_REGEX = Regex(
+        """"author"\s*:\s*(?:\[\s*)?\{[^}]{0,300}"name"\s*:\s*"((?:\\.|[^"\\]){2,80})"""",
+        setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL)
+    )
+    private val META_SITE_NAME_REGEX = Regex(
+        """<meta[^>]+(?:property|name)\s*=\s*["'](?:og:site_name|application-name)["'][^>]+content\s*=\s*["']([^"']{2,80})["']""",
+        RegexOption.IGNORE_CASE
+    )
+    private val META_SITE_NAME_CONTENT_FIRST_REGEX = Regex(
+        """<meta[^>]+content\s*=\s*["']([^"']{2,80})["'][^>]+(?:property|name)\s*=\s*["'](?:og:site_name|application-name)["']""",
+        RegexOption.IGNORE_CASE
+    )
+    private val META_DESCRIPTION_REGEX = Regex(
+        """<meta[^>]+(?:property|name)\s*=\s*["'](?:og:description|twitter:description|description)["'][^>]+content\s*=\s*["']([^"']{20,400})["']""",
+        RegexOption.IGNORE_CASE
+    )
+    private val META_DESCRIPTION_CONTENT_FIRST_REGEX = Regex(
+        """<meta[^>]+content\s*=\s*["']([^"']{20,400})["'][^>]+(?:property|name)\s*=\s*["'](?:og:description|twitter:description|description)["']""",
+        RegexOption.IGNORE_CASE
+    )
+    private val PUBLISHED_DATE_REGEX = Regex(
+        """(?:article:published_time["'][^>]+content\s*=\s*["']|"datePublished"\s*:\s*")(\d{4}-\d{2}-\d{2})""",
+        RegexOption.IGNORE_CASE
+    )
+
     private val client: OkHttpClient by lazy {
         OkHttpClient.Builder()
             .dns(UrlSecurityValidator.SafePublicDns)
@@ -182,6 +215,7 @@ object AccessRestrictionDetector {
                 restrictionType = AccessRestrictionType.NONE,
                 confidence = DetectionConfidence.OFFLINE_LIKELY,
                 signals = listOf("Gift Token Preserved: $existingGiftSignature"),
+                detectedPublisherName = matchedEntry?.second ?: giftProfile.displayName,
                 isChecking = !offlineOnlyMode,
                 wasOfflineOnly = offlineOnlyMode,
                 giftPublisherName = giftProfile.displayName,
@@ -196,6 +230,7 @@ object AccessRestrictionDetector {
                 restrictionType = AccessRestrictionType.PAYWALL,
                 confidence = DetectionConfidence.OFFLINE_LIKELY,
                 signals = listOf("Known Publisher: ${matchedEntry.second}"),
+                detectedPublisherName = matchedEntry.second,
                 isChecking = !offlineOnlyMode,
                 wasOfflineOnly = offlineOnlyMode,
                 giftPublisherName = giftProfile?.displayName
@@ -207,6 +242,7 @@ object AccessRestrictionDetector {
             restrictionType = AccessRestrictionType.NONE,
             confidence = DetectionConfidence.OFFLINE_LIKELY,
             signals = emptyList(),
+            detectedPublisherName = matchedEntry?.second ?: giftProfile?.displayName,
             isChecking = !offlineOnlyMode,
             wasOfflineOnly = offlineOnlyMode,
             giftPublisherName = if (isArticlePath) giftProfile?.displayName else null
@@ -416,6 +452,10 @@ object AccessRestrictionDetector {
         }
 
         val extractedTitle = ArchiveShareFormatter.extractArticleTitle(htmlBody)
+        val extractedAuthors = extractAuthors(htmlBody)
+        val extractedPublisher = offlineBase.detectedPublisherName ?: extractSiteName(htmlBody)
+        val extractedLead = extractLeadText(htmlBody)
+        val extractedDate = PUBLISHED_DATE_REGEX.find(htmlBody)?.groupValues?.getOrNull(1)
 
         return AccessAssessment(
             targetUrl = originalUrl,
@@ -423,12 +463,73 @@ object AccessRestrictionDetector {
             confidence = confidence,
             signals = signals.toList(),
             detectedTitle = extractedTitle,
+            detectedAuthors = extractedAuthors,
+            detectedPublisherName = extractedPublisher,
+            detectedLeadText = extractedLead,
+            detectedPublishedDate = extractedDate,
             isChecking = false,
             wasOfflineOnly = false,
             giftPublisherName = offlineBase.giftPublisherName,
             alreadyHasGiftToken = offlineBase.alreadyHasGiftToken,
             detectedGiftParam = offlineBase.detectedGiftParam
         )
+    }
+
+    internal fun extractAuthors(html: String): List<String> {
+        if (html.isBlank()) return emptyList()
+        val rawCandidates = buildList {
+            META_AUTHOR_REGEX.findAll(html).forEach { add(it.groupValues[1]) }
+            META_AUTHOR_CONTENT_FIRST_REGEX.findAll(html).forEach { add(it.groupValues[1]) }
+            JSON_LD_AUTHOR_NAME_REGEX.findAll(html).forEach { add(it.groupValues[1]) }
+        }
+        val names = LinkedHashSet<String>()
+        for (raw in rawCandidates) {
+            val cleaned = ArchiveShareFormatter.decodeHtmlEntities(raw)
+                .replace(Regex("""^by\s+""", RegexOption.IGNORE_CASE), "")
+                .replace(Regex("""\s+"""), " ")
+                .trim()
+            if (cleaned.startsWith("http", ignoreCase = true) || cleaned.contains("@")) continue
+            cleaned.split(Regex("""\s*(?:,|&|\band\b|\|)\s*""", RegexOption.IGNORE_CASE))
+                .map { it.trim() }
+                .filter { part ->
+                    part.length in 4..48 &&
+                        part.contains(' ') &&
+                        !part.contains("staff", ignoreCase = true) &&
+                        !part.contains("editorial", ignoreCase = true) &&
+                        !part.contains("times", ignoreCase = true) &&
+                        !part.contains("post", ignoreCase = true)
+                }
+                .forEach { names.add(it) }
+        }
+        return names.take(4).toList()
+    }
+
+    internal fun extractSiteName(html: String): String? {
+        val raw = META_SITE_NAME_REGEX.find(html)?.groupValues?.getOrNull(1)
+            ?: META_SITE_NAME_CONTENT_FIRST_REGEX.find(html)?.groupValues?.getOrNull(1)
+            ?: return null
+        return ArchiveShareFormatter.decodeHtmlEntities(raw)
+            .replace(Regex("""\s+"""), " ")
+            .trim()
+            .takeIf { it.length in 2..60 }
+    }
+
+    internal fun extractLeadText(html: String): String? {
+        val raw = META_DESCRIPTION_REGEX.find(html)?.groupValues?.getOrNull(1)
+            ?: META_DESCRIPTION_CONTENT_FIRST_REGEX.find(html)?.groupValues?.getOrNull(1)
+            ?: return null
+        val cleaned = ArchiveShareFormatter.decodeHtmlEntities(raw)
+            .replace(Regex("""\s+"""), " ")
+            .trim()
+        val lower = cleaned.lowercase()
+        if (cleaned.length < 30 ||
+            lower.contains("subscribe") ||
+            lower.contains("sign in") ||
+            lower.contains("access denied")
+        ) {
+            return null
+        }
+        return cleaned.take(360)
     }
 
     internal fun findKnownPublisher(host: String): Pair<String, String>? {

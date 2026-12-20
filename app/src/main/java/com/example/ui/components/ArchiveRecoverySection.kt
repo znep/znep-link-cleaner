@@ -58,6 +58,8 @@ import com.example.model.ArchiveLookupState
 import com.example.model.ArchiveValidationStatus
 import com.example.model.GiftLinkCandidate
 import com.example.model.GiftLookupState
+import com.example.model.SyndicatedLookupState
+import com.example.model.SyndicatedReprintCandidate
 
 /**
  * Inline archive recovery content embedded directly inside the unified [CleanResultCard].
@@ -74,14 +76,19 @@ fun InlineArchiveRecoveryContent(
     accessAssessment: AccessAssessment?,
     archiveLookupState: ArchiveLookupState,
     giftLookupState: GiftLookupState = GiftLookupState.Idle,
+    syndicatedLookupState: SyndicatedLookupState = SyndicatedLookupState.Idle,
     copiedTextState: String?,
     onSearchArchives: () -> Unit,
     onSearchGiftLinksOnly: () -> Unit = {},
+    onSearchSyndicatedOnly: () -> Unit = {},
     onCopyArchiveBundle: (ArchiveCandidate) -> Unit,
     onShareArchiveBundle: (ArchiveCandidate) -> Unit,
     onCopyGiftLink: (GiftLinkCandidate) -> Unit = {},
     onCopyGiftBundle: (GiftLinkCandidate) -> Unit = {},
     onShareGiftBundle: (GiftLinkCandidate) -> Unit = {},
+    onCopyReprintLink: (SyndicatedReprintCandidate) -> Unit = {},
+    onCopyReprintBundle: (SyndicatedReprintCandidate) -> Unit = {},
+    onShareReprintBundle: (SyndicatedReprintCandidate) -> Unit = {},
     onOpenArchive: (String) -> Unit,
     onCopyCheckDetails: (ArchiveCandidate) -> Unit = {},
     onCopyFullTrace: () -> Unit = {},
@@ -90,7 +97,9 @@ fun InlineArchiveRecoveryContent(
 ) {
     val isRestricted = accessAssessment?.isRestricted == true
     val supportsGiftLinks = accessAssessment?.supportsGiftLinks == true && accessAssessment.alreadyHasGiftToken != true
-    val isActiveSearch = archiveLookupState !is ArchiveLookupState.Idle || giftLookupState !is GiftLookupState.Idle
+    val isActiveSearch = archiveLookupState !is ArchiveLookupState.Idle ||
+        giftLookupState !is GiftLookupState.Idle ||
+        syndicatedLookupState !is SyndicatedLookupState.Idle
     val showExpandedInline = isRestricted || isActiveSearch
 
     var inspectedCandidate by remember { mutableStateOf<ArchiveCandidate?>(null) }
@@ -142,9 +151,9 @@ fun InlineArchiveRecoveryContent(
                 Spacer(modifier = Modifier.width(8.dp))
                 Text(
                     text = if (accessAssessment?.isChecking == true) {
-                        "Checking paywall/region status · Tap to search archives"
+                        "Checking paywall/region status · Tap to search reprints & archives"
                     } else {
-                        "[+] CHECK WEB ARCHIVES (4 TRUST-RANKED SOURCES)"
+                        "[+] CHECK FREE REPRINTS & WEB ARCHIVES"
                     },
                     style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
                     fontWeight = FontWeight.Bold,
@@ -225,7 +234,7 @@ fun InlineArchiveRecoveryContent(
         }
 
         // Compact detected title preview if available
-        val bestDetectedTitle = resolveDisplayTitle(accessAssessment, archiveLookupState)
+        val bestDetectedTitle = resolveDisplayTitle(accessAssessment, archiveLookupState, syndicatedLookupState)
         if (!bestDetectedTitle.isNullOrBlank()) {
             val willIncludeInBundle = !ArchiveShareFormatter.isTitleRepresentedInUrl(bestDetectedTitle, cleanedUrl)
             Surface(
@@ -259,7 +268,7 @@ fun InlineArchiveRecoveryContent(
             }
         }
 
-        // Shared Gift Links subsection surfaced above archives when searching or completed
+        // Shared Gift Links subsection surfaced above syndicated reprints & archives
         if (giftLookupState !is GiftLookupState.Idle) {
             InlineGiftLinkRecoverySection(
                 giftLookupState = giftLookupState,
@@ -270,6 +279,25 @@ fun InlineArchiveRecoveryContent(
                 onShareGiftBundle = onShareGiftBundle,
                 onOpenUrl = onOpenArchive,
                 onOpenBlueskySettings = onOpenBlueskySettings
+            )
+            if (syndicatedLookupState !is SyndicatedLookupState.Idle || archiveLookupState !is ArchiveLookupState.Idle) {
+                HorizontalDivider(
+                    thickness = 1.dp,
+                    color = MaterialTheme.colorScheme.outline.copy(alpha = 0.25f)
+                )
+            }
+        }
+
+        // Verified Syndicated Free Reprints subsection (parallel with Gift Links & Web Archives)
+        if (syndicatedLookupState !is SyndicatedLookupState.Idle) {
+            InlineSyndicatedRecoverySection(
+                syndicatedLookupState = syndicatedLookupState,
+                copiedTextState = copiedTextState,
+                onRecheckSyndicated = onSearchSyndicatedOnly,
+                onCopyReprintLink = onCopyReprintLink,
+                onCopyReprintBundle = onCopyReprintBundle,
+                onShareReprintBundle = onShareReprintBundle,
+                onOpenUrl = onOpenArchive
             )
             if (archiveLookupState !is ArchiveLookupState.Idle) {
                 HorizontalDivider(
@@ -285,13 +313,13 @@ fun InlineArchiveRecoveryContent(
                 Text(
                     text = when {
                         accessAssessment?.wasOfflineOnly == true && supportsGiftLinks ->
-                            "Offline-Only Mode skipped auto-probing. Tap to search shared gift links (Bluesky, HN, Reddit) & 4 trust-ranked archives."
+                            "Offline-Only Mode skipped auto-probing. Tap to search free syndicated reprints, shared gift links & 4 trust-ranked archives."
                         accessAssessment?.wasOfflineOnly == true ->
-                            "Offline-Only Mode skipped auto-probing. Tap to search Wayback, Perma.cc, Archive.today & Ghostarchive."
+                            "Offline-Only Mode skipped auto-probing. Tap to search free syndicated reprints & 4 trust-ranked archives."
                         supportsGiftLinks ->
-                            "No source contacted yet. Tap to find shared gift links (Bluesky, HN, Reddit) and verify full-article copies across 4 archives."
+                            "No source contacted yet. Tap to find verified free reprints, shared gift links & full-article archive copies in parallel."
                         else ->
-                            "No archive contacted yet. Tap to find and verify full-article copies across 4 trust-ranked archives."
+                            "No source contacted yet. Tap to find verified free syndicated reprints & full-article copies across 4 trust-ranked archives."
                     },
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -318,9 +346,9 @@ fun InlineArchiveRecoveryContent(
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
                         text = if (supportsGiftLinks) {
-                            "[ FIND GIFT LINKS & ARCHIVES ]"
+                            "[ FIND REPRINTS, GIFTS & ARCHIVES ]"
                         } else {
-                            "[ SEARCH WEB ARCHIVES (4 SOURCES) ]"
+                            "[ FIND FREE REPRINTS & ARCHIVES ]"
                         },
                         style = MaterialTheme.typography.labelLarge.copy(fontFamily = FontFamily.Monospace),
                         fontWeight = FontWeight.Bold
@@ -890,14 +918,25 @@ private fun ArchiveCandidateCard(
 
 private fun resolveDisplayTitle(
     accessAssessment: AccessAssessment?,
-    archiveLookupState: ArchiveLookupState
+    archiveLookupState: ArchiveLookupState,
+    syndicatedLookupState: SyndicatedLookupState = SyndicatedLookupState.Idle
 ): String? {
     val archiveTitle = when (archiveLookupState) {
         is ArchiveLookupState.Searching -> archiveLookupState.candidates.firstNotNullOfOrNull { it.extractedTitle }
         is ArchiveLookupState.Completed -> archiveLookupState.candidates.firstNotNullOfOrNull { it.extractedTitle }
         else -> null
     }
-    return ArchiveShareFormatter.selectBestTitle(archiveTitle, accessAssessment?.detectedTitle)
+    val syndicatedTitle = when (syndicatedLookupState) {
+        is SyndicatedLookupState.Searching -> syndicatedLookupState.candidates.firstOrNull()?.extractedTitle
+            ?: syndicatedLookupState.fingerprintHeadline
+        is SyndicatedLookupState.Completed -> syndicatedLookupState.candidates.firstOrNull()?.extractedTitle
+            ?: syndicatedLookupState.fingerprintHeadline
+        SyndicatedLookupState.Idle -> null
+    }
+    return ArchiveShareFormatter.selectBestTitle(
+        archiveTitle ?: syndicatedTitle,
+        accessAssessment?.detectedTitle
+    )
 }
 
 private data class Quad<A, B, C, D>(val first: A, val second: B, val third: C, val fourth: D)

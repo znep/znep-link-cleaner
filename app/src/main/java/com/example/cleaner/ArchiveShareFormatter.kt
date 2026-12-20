@@ -250,6 +250,36 @@ object ArchiveShareFormatter {
     }
 
     /**
+     * Formats a shareable bundle pairing the labeled original link with a verified free syndicated reprint.
+     */
+    fun formatSyndicatedClipboardBundle(
+        originalUrl: String,
+        reprintUrl: String,
+        outletName: String,
+        restrictionType: AccessRestrictionType,
+        title: String?
+    ): String {
+        val label = when (restrictionType) {
+            AccessRestrictionType.PAYWALL -> "Paywalled"
+            AccessRestrictionType.REGION_LOCKED -> "Region-Locked"
+            AccessRestrictionType.ACCESS_BLOCKED -> "Blocked"
+            AccessRestrictionType.REGISTRATION_WALL -> "Registration-Gated"
+            AccessRestrictionType.NONE -> "Original"
+        }
+
+        val sanitizedTitle = sanitizeTitle(title)
+        val includeTitle = sanitizedTitle != null && !isTitleRepresentedInUrl(sanitizedTitle, originalUrl)
+
+        return buildString {
+            if (includeTitle) {
+                appendLine(sanitizedTitle)
+            }
+            appendLine("Original ($label): ${originalUrl.trim()}")
+            append("Free Reprint ($outletName): ${reprintUrl.trim()}")
+        }
+    }
+
+    /**
      * Picks the best non-generic title between an archive snapshot's title and the original site's title.
      * Prefers the archive title when available (since original pages often return login/wall titles),
      * falling back to the live probe's title.
@@ -281,7 +311,7 @@ object ArchiveShareFormatter {
             .replace("\\\\", "\\")
     }
 
-    private fun decodeHtmlEntities(input: String): String {
+    internal fun decodeHtmlEntities(input: String): String {
         var result = input
             .replace("&amp;", "&")
             .replace("&quot;", "\"")

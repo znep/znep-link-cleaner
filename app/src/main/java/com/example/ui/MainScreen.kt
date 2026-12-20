@@ -16,10 +16,12 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CleaningServices
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Link
+import androidx.compose.material.icons.filled.QueryStats
 import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.Link
+import androidx.compose.material.icons.outlined.QueryStats
 import androidx.compose.material.icons.outlined.Shield
 import androidx.compose.material3.CenterAlignedTopAppBar
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -52,6 +54,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.ui.screens.CleanScreen
 import com.example.ui.screens.HistoryScreen
+import com.example.ui.screens.NetworkStatsScreen
 import com.example.ui.screens.RulesScreen
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
@@ -59,6 +62,7 @@ import kotlinx.coroutines.launch
 enum class MainTab(val title: String, val selectedIcon: ImageVector, val unselectedIcon: ImageVector) {
     CLEAN("Clean", Icons.Filled.Link, Icons.Outlined.Link),
     HISTORY("History", Icons.Filled.History, Icons.Outlined.History),
+    STATS("Stats", Icons.Filled.QueryStats, Icons.Outlined.QueryStats),
     RULES("Protection", Icons.Filled.Shield, Icons.Outlined.Shield)
 }
 
@@ -79,8 +83,12 @@ fun MainScreen(viewModel: MainViewModel) {
     val accessAssessment by viewModel.accessAssessment.collectAsStateWithLifecycle()
     val archiveLookupState by viewModel.archiveLookupState.collectAsStateWithLifecycle()
     val giftLookupState by viewModel.giftLookupState.collectAsStateWithLifecycle()
+    val syndicatedLookupState by viewModel.syndicatedLookupState.collectAsStateWithLifecycle()
     val history by viewModel.history.collectAsStateWithLifecycle()
     val stats by viewModel.stats.collectAsStateWithLifecycle()
+    val networkCategoryStats by viewModel.networkCategoryStats.collectAsStateWithLifecycle()
+    val networkRequestLogs by viewModel.networkRequestLogs.collectAsStateWithLifecycle()
+    val totalStoredLogCount by viewModel.totalStoredLogCount.collectAsStateWithLifecycle()
 
     val autoCopy by viewModel.autoCopyOnShare.collectAsStateWithLifecycle()
     val autoClose by viewModel.autoCloseAfterReshare.collectAsStateWithLifecycle()
@@ -196,6 +204,7 @@ fun MainScreen(viewModel: MainViewModel) {
                         accessAssessment = accessAssessment,
                         archiveLookupState = archiveLookupState,
                         giftLookupState = giftLookupState,
+                        syndicatedLookupState = syndicatedLookupState,
                         onInputChanged = { viewModel.updateInputText(it) },
                         onCleanClicked = { viewModel.processInputText(it) },
                         onClearClicked = { viewModel.clearInput() },
@@ -208,11 +217,15 @@ fun MainScreen(viewModel: MainViewModel) {
                         onExpandShortlinkNow = { viewModel.expandCurrentLinkNow() },
                         onSearchArchives = { viewModel.searchArchivesForCurrentLink() },
                         onSearchGiftLinksOnly = { viewModel.searchGiftLinksForCurrentLink() },
+                        onSearchSyndicatedOnly = { viewModel.searchSyndicatedReprintsForCurrentLink() },
                         onCopyArchiveBundle = { viewModel.copyArchiveBundle(it) },
                         onShareArchiveBundle = { viewModel.shareArchiveBundle(context, it) },
                         onCopyGiftLink = { viewModel.copyGiftLink(it) },
                         onCopyGiftBundle = { viewModel.copyGiftBundle(it) },
                         onShareGiftBundle = { viewModel.shareGiftBundle(context, it) },
+                        onCopyReprintLink = { viewModel.copySyndicatedReprintLink(it) },
+                        onCopyReprintBundle = { viewModel.copySyndicatedBundle(it) },
+                        onShareReprintBundle = { viewModel.shareSyndicatedBundle(context, it) },
                         onCopyCheckDetails = { viewModel.copyArchiveCheckDetails(it) },
                         onCopyFullTrace = { viewModel.copyCondensedNetworkTrace() },
                         onOpenBlueskySettings = { selectedTab = MainTab.RULES }
@@ -226,6 +239,17 @@ fun MainScreen(viewModel: MainViewModel) {
                         onShare = { viewModel.shareLink(context, it) },
                         onDelete = { viewModel.deleteHistoryItem(it) },
                         onClearAll = { viewModel.clearAllHistory() }
+                    )
+                }
+                MainTab.STATS -> {
+                    NetworkStatsScreen(
+                        categoryStats = networkCategoryStats,
+                        requestLogs = networkRequestLogs,
+                        totalStoredLogCount = totalStoredLogCount,
+                        onCopySummary = { viewModel.copyTelemetrySummary() },
+                        onShareJsonReport = { viewModel.shareTelemetryJsonReport(context) },
+                        onSaveJsonReportUri = { uri -> viewModel.saveTelemetryJsonReportToUri(context, uri) },
+                        onResetStats = { viewModel.resetTelemetryStats() }
                     )
                 }
                 MainTab.RULES -> {

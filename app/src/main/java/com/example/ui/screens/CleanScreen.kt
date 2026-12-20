@@ -63,6 +63,8 @@ import com.example.model.ArchiveLookupState
 import com.example.model.CleanResult
 import com.example.model.GiftLinkCandidate
 import com.example.model.GiftLookupState
+import com.example.model.SyndicatedLookupState
+import com.example.model.SyndicatedReprintCandidate
 import com.example.ui.SampleType
 import com.example.ui.components.CleanResultCard
 
@@ -75,6 +77,7 @@ fun CleanScreen(
     accessAssessment: AccessAssessment? = null,
     archiveLookupState: ArchiveLookupState = ArchiveLookupState.Idle,
     giftLookupState: GiftLookupState = GiftLookupState.Idle,
+    syndicatedLookupState: SyndicatedLookupState = SyndicatedLookupState.Idle,
     onInputChanged: (String) -> Unit,
     onCleanClicked: (String) -> Unit,
     onClearClicked: () -> Unit,
@@ -87,11 +90,15 @@ fun CleanScreen(
     onExpandShortlinkNow: () -> Unit = {},
     onSearchArchives: () -> Unit = {},
     onSearchGiftLinksOnly: () -> Unit = {},
+    onSearchSyndicatedOnly: () -> Unit = {},
     onCopyArchiveBundle: (ArchiveCandidate) -> Unit = {},
     onShareArchiveBundle: (ArchiveCandidate) -> Unit = {},
     onCopyGiftLink: (GiftLinkCandidate) -> Unit = {},
     onCopyGiftBundle: (GiftLinkCandidate) -> Unit = {},
     onShareGiftBundle: (GiftLinkCandidate) -> Unit = {},
+    onCopyReprintLink: (SyndicatedReprintCandidate) -> Unit = {},
+    onCopyReprintBundle: (SyndicatedReprintCandidate) -> Unit = {},
+    onShareReprintBundle: (SyndicatedReprintCandidate) -> Unit = {},
     onCopyCheckDetails: (ArchiveCandidate) -> Unit = {},
     onCopyFullTrace: () -> Unit = {},
     onOpenBlueskySettings: () -> Unit = {},
@@ -437,15 +444,20 @@ fun CleanScreen(
                 accessAssessment = accessAssessment,
                 archiveLookupState = archiveLookupState,
                 giftLookupState = giftLookupState,
+                syndicatedLookupState = syndicatedLookupState,
                 copiedTextState = copiedTextState,
                 showArchiveSection = UrlSecurityValidator.isSafeHttpUrl(cleanResult.cleanedUrl),
                 onSearchArchives = onSearchArchives,
                 onSearchGiftLinksOnly = onSearchGiftLinksOnly,
+                onSearchSyndicatedOnly = onSearchSyndicatedOnly,
                 onCopyArchiveBundle = onCopyArchiveBundle,
                 onShareArchiveBundle = onShareArchiveBundle,
                 onCopyGiftLink = onCopyGiftLink,
                 onCopyGiftBundle = onCopyGiftBundle,
                 onShareGiftBundle = onShareGiftBundle,
+                onCopyReprintLink = onCopyReprintLink,
+                onCopyReprintBundle = onCopyReprintBundle,
+                onShareReprintBundle = onShareReprintBundle,
                 onCopyCheckDetails = onCopyCheckDetails,
                 onCopyFullTrace = onCopyFullTrace,
                 onOpenBlueskySettings = onOpenBlueskySettings

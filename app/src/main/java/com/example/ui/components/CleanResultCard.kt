@@ -66,6 +66,8 @@ import com.example.model.RedirectHop
 import com.example.model.SecurityAdvisory
 import com.example.model.SecuritySeverity
 import com.example.model.StrippedParam
+import com.example.model.SyndicatedLookupState
+import com.example.model.SyndicatedReprintCandidate
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -80,15 +82,20 @@ fun CleanResultCard(
     accessAssessment: AccessAssessment? = null,
     archiveLookupState: ArchiveLookupState = ArchiveLookupState.Idle,
     giftLookupState: GiftLookupState = GiftLookupState.Idle,
+    syndicatedLookupState: SyndicatedLookupState = SyndicatedLookupState.Idle,
     copiedTextState: String? = null,
     showArchiveSection: Boolean = false,
     onSearchArchives: () -> Unit = {},
     onSearchGiftLinksOnly: () -> Unit = {},
+    onSearchSyndicatedOnly: () -> Unit = {},
     onCopyArchiveBundle: (ArchiveCandidate) -> Unit = {},
     onShareArchiveBundle: (ArchiveCandidate) -> Unit = {},
     onCopyGiftLink: (GiftLinkCandidate) -> Unit = {},
     onCopyGiftBundle: (GiftLinkCandidate) -> Unit = {},
     onShareGiftBundle: (GiftLinkCandidate) -> Unit = {},
+    onCopyReprintLink: (SyndicatedReprintCandidate) -> Unit = {},
+    onCopyReprintBundle: (SyndicatedReprintCandidate) -> Unit = {},
+    onShareReprintBundle: (SyndicatedReprintCandidate) -> Unit = {},
     onCopyCheckDetails: (ArchiveCandidate) -> Unit = {},
     onCopyFullTrace: () -> Unit = {},
     onOpenBlueskySettings: () -> Unit = {},
@@ -101,7 +108,8 @@ fun CleanResultCard(
     val isArchiveActive = showArchiveSection && (
         isRestricted ||
             archiveLookupState !is ArchiveLookupState.Idle ||
-            giftLookupState !is GiftLookupState.Idle
+            giftLookupState !is GiftLookupState.Idle ||
+            syndicatedLookupState !is SyndicatedLookupState.Idle
         )
     val hasVerifiedArchive = (archiveLookupState as? ArchiveLookupState.Completed)?.candidates?.any {
         it.validationStatus == ArchiveValidationStatus.VERIFIED_FULL_ARTICLE
@@ -115,6 +123,11 @@ fun CleanResultCard(
         }
         GiftLookupState.Idle -> false
     }
+    val hasVerifiedSyndicated = when (syndicatedLookupState) {
+        is SyndicatedLookupState.Completed -> syndicatedLookupState.candidates.isNotEmpty()
+        is SyndicatedLookupState.Searching -> syndicatedLookupState.candidates.isNotEmpty()
+        SyndicatedLookupState.Idle -> false
+    }
 
     val emeraldAccent = Color(0xFF10B981)
     val emeraldContainer = Color(0xFF062E22)
@@ -123,7 +136,7 @@ fun CleanResultCard(
     val amberText = Color(0xFFFDE68A)
 
     val cardBorderColor = when {
-        hasVerifiedGift || hasVerifiedArchive -> emeraldAccent.copy(alpha = 0.75f)
+        hasVerifiedGift || hasVerifiedSyndicated || hasVerifiedArchive -> emeraldAccent.copy(alpha = 0.75f)
         accessAssessment?.alreadyHasGiftToken == true -> emeraldAccent.copy(alpha = 0.7f)
         isRestricted -> amberAccent.copy(alpha = 0.75f)
         isUnchanged && !hasWarnings -> emeraldAccent.copy(alpha = 0.6f)
@@ -947,14 +960,19 @@ fun CleanResultCard(
                     accessAssessment = accessAssessment,
                     archiveLookupState = archiveLookupState,
                     giftLookupState = giftLookupState,
+                    syndicatedLookupState = syndicatedLookupState,
                     copiedTextState = copiedTextState,
                     onSearchArchives = onSearchArchives,
                     onSearchGiftLinksOnly = onSearchGiftLinksOnly,
+                    onSearchSyndicatedOnly = onSearchSyndicatedOnly,
                     onCopyArchiveBundle = onCopyArchiveBundle,
                     onShareArchiveBundle = onShareArchiveBundle,
                     onCopyGiftLink = onCopyGiftLink,
                     onCopyGiftBundle = onCopyGiftBundle,
                     onShareGiftBundle = onShareGiftBundle,
+                    onCopyReprintLink = onCopyReprintLink,
+                    onCopyReprintBundle = onCopyReprintBundle,
+                    onShareReprintBundle = onShareReprintBundle,
                     onOpenArchive = onOpenBrowser,
                     onCopyCheckDetails = onCopyCheckDetails,
                     onCopyFullTrace = onCopyFullTrace,

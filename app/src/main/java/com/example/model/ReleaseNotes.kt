@@ -34,6 +34,24 @@ object ReleaseHistory {
 
     val RELEASES = listOf(
         ReleaseNote(
+            version = "31.0",
+            buildNumber = 31,
+            releaseDate = "December 20, 2026",
+            title = "Syndicated Free Reprint Discovery (All Publishers), Abbreviation-Aware Strict Verification & Persistent Local HTTP Telemetry Stats Tab with JSON/Text Export",
+            userPrompt = "The current app can't find non paywalled versions of https://www.seattletimes.com/seattle-news/climate-lab/secret-planning-ahead-of-massive-amazon-data-centers-in-wa-sparks-fury/ I found it syndicated without a paywall at https://www.chronline.com/stories/secret-planning-ahead-of-massive-amazon-data-centers-in-washington-state-sparks-fury,413768 Can we enhance the app to find this, and can it generalize beyond the Seattle Times? [Selected: Direct on-device news feeds and web search (no API keys); Strictly verified syndicated reprints only; Run in parallel with Archives and Gift Links on one tap] / I'd also like to add tracking for all external HTTP requests by category so there are summaries of how often each works and fails stored locally. For example, it should make it clear that the reddit automated lookups are always failing. This should appear on a separate stats page and not clutter the main UI. Also maintain a log over time showing requests and responses, failures, successes that can be exported easily for analysis to improve future versions and remove or enhance lookups that never work.",
+            highlights = listOf(
+                "Added general-purpose, zero-API-key Syndicated Free Reprint Discovery (SyndicatedReprintDiscoveryEngine) running in parallel with Gift Links and Web Archives on one tap across Bing News RSS, Google News RSS (offline Base64 protobuf URL decode + source-domain bridge fallback), and DuckDuckGo HTML — generalizing beyond The Seattle Times to any paywalled publisher",
+                "Built abbreviation-aware headline fingerprinting & matching (expanding US state abbreviations like WA <-> Washington and stripping redundant 'state' tokens, plus extracting authors, publisher name, and lead snippets during existing probes) so copy-edited reprints like Seattle Times -> Chronline match cleanly",
+                "Enforced a strict two-stage verification gate requiring live full-article editorial HTML (never paywalled mirrors) plus reprint identity proof (canonical link, headline + byline/origin-publisher/wire-credit/lead-shingle match, or >=85% near-verbatim headline match), with a collapsible Rejected Candidates inspector and one-tap Copy Link / Copy Bundle / Share / Open actions",
+                "Added persistent local SQLite HTTP telemetry (Room v1->v2 non-destructive migration) tracking every outbound request across 17 categories (Expansion, Access Probes, Gift Links, Syndicated Reprints, Web Archives) with an explicit outcome taxonomy distinguishing OK (2xx/3xx) and Not Found (404) from Blocked (401/403/451), Rate-Limited (429/CAPTCHA), and Network Errors",
+                "Added a dedicated Stats bottom navigation tab (keeping the main Clean screen uncluttered) featuring lifetime per-category reliability bars, a prominent 'Consistently Failing Lookups' alert banner (immediately flagging broken endpoints like Reddit automated lookups), a filterable/expandable chronological request & response log (2,000-entry rolling buffer with automatic query-token redaction), and one-tap Share JSON, Save JSON, Copy Summary, and Reset controls"
+            ),
+            technicalDetails = listOf(
+                "Created SyndicatedModels.kt, SyndicatedReprintDiscoveryEngine.kt, SyndicatedRecoverySection.kt, NetworkTelemetryEntities.kt, NetworkTelemetryDao.kt, NetworkTelemetryRepository.kt, and NetworkStatsScreen.kt",
+                "Extended AccessAssessment & AccessRestrictionDetector with author/publisher/lead extraction, upgraded AppDatabase to version 2 with explicit MIGRATION_1_2, wired NetworkTraceRecorder persistence listener + sensitive-token redaction, updated ArchiveRecoverySection, CleanResultCard, CleanScreen, MainViewModel, and MainScreen (4th Stats tab); added unit & Robolectric tests and bumped versionCode to 31 / versionName to 31.0"
+            )
+        ),
+        ReleaseNote(
             version = "30.0",
             buildNumber = 30,
             releaseDate = "December 14, 2026",

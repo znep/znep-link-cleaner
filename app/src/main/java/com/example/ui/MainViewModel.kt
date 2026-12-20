@@ -18,6 +18,7 @@ import com.example.cleaner.GiftPublisherRegistry
 import com.example.cleaner.LinkCleaner
 import com.example.cleaner.NetworkTraceEntry
 import com.example.cleaner.NetworkTraceRecorder
+import com.example.cleaner.SyndicatedReprintDiscoveryEngine
 import com.example.cleaner.UrlExpander
 import com.example.cleaner.UrlSecurityValidator
 import com.example.data.AppDatabase
@@ -25,6 +26,9 @@ import com.example.data.BlueskyCredentialState
 import com.example.data.BlueskyCredentialsStore
 import com.example.data.CleanStats
 import com.example.data.CleanedLinkEntity
+import com.example.data.NetworkCategoryStatEntity
+import com.example.data.NetworkRequestLogEntity
+import com.example.data.NetworkTelemetryRepository
 import com.example.data.PreferencesManager
 import com.example.model.AccessAssessment
 import com.example.model.AccessRestrictionType
@@ -38,6 +42,11 @@ import com.example.model.GiftLookupState
 import com.example.model.GiftSourcePlatform
 import com.example.model.GiftSourceReport
 import com.example.model.GiftSourceScanStatus
+import com.example.model.SyndicatedLookupState
+import com.example.model.SyndicatedReprintCandidate
+import com.example.model.SyndicatedSourcePlatform
+import com.example.model.SyndicatedSourceReport
+import com.example.model.SyndicatedSourceScanStatus
 import com.example.ui.components.formatSingleArchiveCheckDetails
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -78,6 +87,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     private val db = AppDatabase.getDatabase(application)
     private val dao = db.cleanedLinkDao()
+    private val telemetryRepository = NetworkTelemetryRepository(db.networkTelemetryDao())
     private val prefs = PreferencesManager(application)
     private val blueskyCredentialsStore = BlueskyCredentialsStore(application)
 
@@ -95,6 +105,15 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     val stats: StateFlow<CleanStats> = dao.getStats()
         .stateIn(viewModelScope, SharingStarted.Lazily, CleanStats(0, 0, 0))
+
+    val networkCategoryStats: StateFlow<List<NetworkCategoryStatEntity>> = telemetryRepository.categoryStats
+        .stateIn(viewModelScope, SharingStarted.Lazily, emptyList())
+
+    val networkRequestLogs: StateFlow<List<NetworkRequestLogEntity>> = telemetryRepository.recentLogs
+        .stateIn(viewModelScope, SharingStarted.Lazily, emptyList())
+
+    val totalStoredLogCount: StateFlow<Int> = telemetryRepository.totalLogCount
+        .stateIn(viewModelScope, SharingStarted.Lazily, 0)
 
     private val _inputText = MutableStateFlow("")
     val inputText: StateFlow<String> = _inputText.asStateFlow()
@@ -117,14 +136,39 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val _giftLookupState = MutableStateFlow<GiftLookupState>(GiftLookupState.Idle)
     val giftLookupState: StateFlow<GiftLookupState> = _giftLookupState.asStateFlow()
 
+    private val _syndicatedLookupState = MutableStateFlow<SyndicatedLookupState>(SyndicatedLookupState.Idle)
+    val syndicatedLookupState: StateFlow<SyndicatedLookupState> = _syndicatedLookupState.asStateFlow()
+
     val networkTraceEntries: StateFlow<List<NetworkTraceEntry>> = NetworkTraceRecorder.entries
 
     private var accessCheckJob: Job? = null
     private var archiveLookupJob: Job? = null
     private var giftLookupJob: Job? = null
+    private var syndicatedLookupJob: Job? = null
 
     private val _uiEvents = MutableSharedFlow<UiEvent>()
     val uiEvents: SharedFlow<UiEvent> = _uiEvents.asSharedFlow()
+
+    init {
+        NetworkTraceRecorder.setPersistenceListener { entry, outcome ->
+            viewModelScope.launch(Dispatchers.IO) {
+                try {
+                    telemetryRepository.recordEntry(
+                        entry = entry,
+                        outcome = outcome,
+                        appVersion = BuildConfig.VERSION_NAME
+                    )
+                } catch (_: Exception) {
+                    // Never allow local telemetry persistence errors to disrupt live link operations
+                }
+            }
+        }
+    }
+
+    override fun onCleared() {
+        super.onCleared()
+        NetworkTraceRecorder.setPersistenceListener(null)
+    }
 
     fun updateInputText(text: String) {
         _inputText.value = text.take(UrlSecurityValidator.MAX_INPUT_LENGTH)
@@ -134,6 +178,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         accessCheckJob?.cancel()
         archiveLookupJob?.cancel()
         giftLookupJob?.cancel()
+        syndicatedLookupJob?.cancel()
         _inputText.value = ""
         _cleanResult.value = null
         _isExpanding.value = false
@@ -141,6 +186,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         _accessAssessment.value = null
         _archiveLookupState.value = ArchiveLookupState.Idle
         _giftLookupState.value = GiftLookupState.Idle
+        _syndicatedLookupState.value = SyndicatedLookupState.Idle
     }
 
     fun processInputText(text: String, isSharedIntent: Boolean = false) {
@@ -150,9 +196,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         accessCheckJob?.cancel()
         archiveLookupJob?.cancel()
         giftLookupJob?.cancel()
+        syndicatedLookupJob?.cancel()
         _accessAssessment.value = null
         _archiveLookupState.value = ArchiveLookupState.Idle
         _giftLookupState.value = GiftLookupState.Idle
+        _syndicatedLookupState.value = SyndicatedLookupState.Idle
 
         _inputText.value = trimmed
         _isFromShareIntent.value = isSharedIntent
@@ -291,8 +339,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         accessCheckJob?.cancel()
         archiveLookupJob?.cancel()
         giftLookupJob?.cancel()
+        syndicatedLookupJob?.cancel()
         _archiveLookupState.value = ArchiveLookupState.Idle
         _giftLookupState.value = GiftLookupState.Idle
+        _syndicatedLookupState.value = SyndicatedLookupState.Idle
 
         if (cleanedUrl.isBlank() || !UrlSecurityValidator.isSafeHttpUrl(cleanedUrl)) {
             _accessAssessment.value = null
@@ -313,9 +363,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     /**
-     * Unified recovery trigger: searches all 4 trust-ranked archives AND (when the publisher
-     * supports subscriber gift links and the URL isn't already gifted) searches Bluesky, HN & Reddit
-     * concurrently for shared gift links.
+     * Unified recovery trigger: searches all 4 trust-ranked archives, free syndicated reprints
+     * (Bing News RSS, Google News RSS, DuckDuckGo HTML), AND (when the publisher supports
+     * subscriber gift links and the URL isn't already gifted) Bluesky, HN & Reddit in parallel.
      */
     fun searchArchivesForCurrentLink() {
         val cleanedUrl = _cleanResult.value?.cleanedUrl?.trim().orEmpty()
@@ -332,6 +382,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         if (profile != null && !alreadyGifted) {
             searchGiftLinksForCurrentLink()
         }
+
+        // Launch free syndicated reprint discovery concurrently for any publisher
+        searchSyndicatedReprintsForCurrentLink()
 
         archiveLookupJob?.cancel()
         val initialPlaceholders = ArchiveProvider.entries
@@ -499,6 +552,134 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         shareLink(context, buildGiftBundleText(candidate))
     }
 
+    /**
+     * Searches public on-device news feeds and web search (Bing News RSS, Google News RSS,
+     * DuckDuckGo HTML) for strictly verified, non-paywalled syndicated reprints across any
+     * publisher.
+     */
+    fun searchSyndicatedReprintsForCurrentLink() {
+        val cleanedUrl = _cleanResult.value?.cleanedUrl?.trim().orEmpty()
+        if (cleanedUrl.isEmpty() || !UrlSecurityValidator.isSafeHttpUrl(cleanedUrl)) return
+
+        val assessment = _accessAssessment.value
+        val fingerprint = SyndicatedReprintDiscoveryEngine.extractArticleFingerprint(cleanedUrl, assessment)
+        val webSearchLinks = SyndicatedReprintDiscoveryEngine.buildWebSearchHandoffLinks(cleanedUrl, assessment)
+
+        syndicatedLookupJob?.cancel()
+        val initialReports = SyndicatedSourcePlatform.entries
+            .sortedBy { it.rank }
+            .map { platform ->
+                SyndicatedSourceReport(
+                    platform = platform,
+                    status = SyndicatedSourceScanStatus.CHECKING,
+                    shortStatusLabel = "SCANNING...",
+                    detail = "Searching ${platform.displayName} for free syndicated reprints..."
+                )
+            }
+
+        _syndicatedLookupState.value = SyndicatedLookupState.Searching(
+            targetUrl = cleanedUrl,
+            fingerprintHeadline = fingerprint?.headline,
+            sourceReports = initialReports,
+            candidates = emptyList(),
+            rejectedCandidates = emptyList(),
+            webSearchLinks = webSearchLinks
+        )
+
+        syndicatedLookupJob = viewModelScope.launch {
+            val outcome = SyndicatedReprintDiscoveryEngine.discoverSyndicatedReprints(
+                targetUrl = cleanedUrl,
+                assessment = _accessAssessment.value ?: assessment,
+                onSourceReportUpdate = { report ->
+                    _syndicatedLookupState.update { current ->
+                        if (current is SyndicatedLookupState.Searching && current.targetUrl == cleanedUrl) {
+                            val updatedReports = current.sourceReports
+                                .map { existing ->
+                                    if (existing.platform == report.platform) report else existing
+                                }
+                                .sortedBy { it.platform.rank }
+                            current.copy(sourceReports = updatedReports)
+                        } else {
+                            current
+                        }
+                    }
+                },
+                onCandidatesUpdate = { updatedCandidates ->
+                    _syndicatedLookupState.update { current ->
+                        if (current is SyndicatedLookupState.Searching && current.targetUrl == cleanedUrl) {
+                            current.copy(candidates = updatedCandidates)
+                        } else {
+                            current
+                        }
+                    }
+                }
+            )
+            if (_cleanResult.value?.cleanedUrl == cleanedUrl) {
+                _syndicatedLookupState.value = SyndicatedLookupState.Completed(
+                    targetUrl = cleanedUrl,
+                    fingerprintHeadline = outcome.fingerprintHeadline,
+                    sourceReports = outcome.sourceReports,
+                    candidates = outcome.candidates,
+                    rejectedCandidates = outcome.rejectedCandidates,
+                    webSearchLinks = outcome.webSearchLinks
+                )
+            }
+        }
+    }
+
+    fun copySyndicatedReprintLink(candidate: SyndicatedReprintCandidate) {
+        if (!UrlSecurityValidator.isSafeHttpUrl(candidate.reprintUrl)) return
+        val context = getApplication<Application>()
+        val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+        clipboard.setPrimaryClip(ClipData.newPlainText("ZnepLinkCleaner Syndicated Reprint", candidate.reprintUrl))
+        viewModelScope.launch {
+            _uiEvents.emit(
+                UiEvent.LinkCopied(
+                    text = candidate.reprintUrl,
+                    toastMessage = "Copied free ${candidate.outletName} reprint link!"
+                )
+            )
+        }
+    }
+
+    fun buildSyndicatedBundleText(candidate: SyndicatedReprintCandidate): String {
+        val cleanedUrl = _cleanResult.value?.cleanedUrl.orEmpty()
+        val assessment = _accessAssessment.value
+        val restrictionType = assessment?.restrictionType ?: AccessRestrictionType.PAYWALL
+        val bestTitle = ArchiveShareFormatter.selectBestTitle(
+            archiveTitle = candidate.extractedTitle,
+            originalProbeTitle = assessment?.detectedTitle
+        )
+        return ArchiveShareFormatter.formatSyndicatedClipboardBundle(
+            originalUrl = cleanedUrl,
+            reprintUrl = candidate.reprintUrl,
+            outletName = candidate.outletName,
+            restrictionType = restrictionType,
+            title = bestTitle
+        )
+    }
+
+    fun copySyndicatedBundle(candidate: SyndicatedReprintCandidate) {
+        if (!UrlSecurityValidator.isSafeHttpUrl(candidate.reprintUrl)) return
+        val bundle = buildSyndicatedBundleText(candidate)
+        val context = getApplication<Application>()
+        val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+        clipboard.setPrimaryClip(ClipData.newPlainText("ZnepLinkCleaner Reprint Bundle", bundle))
+        viewModelScope.launch {
+            _uiEvents.emit(
+                UiEvent.LinkCopied(
+                    text = bundle,
+                    toastMessage = "Copied original + ${candidate.outletName} free reprint!"
+                )
+            )
+        }
+    }
+
+    fun shareSyndicatedBundle(context: Context, candidate: SyndicatedReprintCandidate) {
+        if (!UrlSecurityValidator.isSafeHttpUrl(candidate.reprintUrl)) return
+        shareLink(context, buildSyndicatedBundleText(candidate))
+    }
+
     fun verifyAndSaveBlueskyCredentials(handle: String, appPassword: String) {
         viewModelScope.launch {
             val result = blueskyCredentialsStore.verifyAndSave(handle, appPassword)
@@ -644,6 +825,85 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         NetworkTraceRecorder.clear()
         viewModelScope.launch {
             _uiEvents.emit(UiEvent.ShowToast("Cleared network trace buffer"))
+        }
+    }
+
+    // ─────────────────────────────────────────────────────────────────────────────
+    // Persistent Local HTTP Telemetry Stats & Export (Stats Tab)
+    // ─────────────────────────────────────────────────────────────────────────────
+
+    fun copyTelemetrySummary() {
+        viewModelScope.launch {
+            val summary = withContext(Dispatchers.IO) {
+                telemetryRepository.exportCondensedTextSummary(
+                    appVersion = BuildConfig.VERSION_NAME,
+                    buildNumber = BuildConfig.VERSION_CODE
+                )
+            }
+            val context = getApplication<Application>()
+            val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+            clipboard.setPrimaryClip(ClipData.newPlainText("ZnepLinkCleaner HTTP Telemetry Summary", summary))
+            _uiEvents.emit(
+                UiEvent.LinkCopied(
+                    text = summary,
+                    toastMessage = "Copied HTTP telemetry summary to clipboard!"
+                )
+            )
+        }
+    }
+
+    fun shareTelemetryJsonReport(context: Context) {
+        viewModelScope.launch {
+            val json = withContext(Dispatchers.IO) {
+                telemetryRepository.exportJsonReport(
+                    appVersion = BuildConfig.VERSION_NAME,
+                    buildNumber = BuildConfig.VERSION_CODE
+                )
+            }
+            val sendIntent = Intent().apply {
+                action = Intent.ACTION_SEND
+                putExtra(
+                    Intent.EXTRA_SUBJECT,
+                    "ZnepLinkCleaner v${BuildConfig.VERSION_NAME} HTTP Telemetry Report (JSON)"
+                )
+                putExtra(Intent.EXTRA_TEXT, json)
+                type = "text/plain"
+            }
+            val shareIntent = Intent.createChooser(sendIntent, "Export HTTP Telemetry JSON via")
+            shareIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            context.startActivity(shareIntent)
+        }
+    }
+
+    fun saveTelemetryJsonReportToUri(context: Context, uri: Uri) {
+        viewModelScope.launch {
+            val saved = withContext(Dispatchers.IO) {
+                try {
+                    val json = telemetryRepository.exportJsonReport(
+                        appVersion = BuildConfig.VERSION_NAME,
+                        buildNumber = BuildConfig.VERSION_CODE
+                    )
+                    context.contentResolver.openOutputStream(uri)?.use { out ->
+                        out.write(json.toByteArray(Charsets.UTF_8))
+                        out.flush()
+                        true
+                    } ?: false
+                } catch (_: Exception) {
+                    false
+                }
+            }
+            _uiEvents.emit(
+                UiEvent.ShowToast(
+                    if (saved) "Saved HTTP telemetry JSON report!" else "Unable to save telemetry report"
+                )
+            )
+        }
+    }
+
+    fun resetTelemetryStats() {
+        viewModelScope.launch(Dispatchers.IO) {
+            telemetryRepository.clearAll()
+            _uiEvents.emit(UiEvent.ShowToast("Cleared all local HTTP telemetry stats and logs"))
         }
     }
 
