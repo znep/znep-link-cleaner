@@ -34,7 +34,6 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -64,6 +63,7 @@ import com.example.model.GiftSourceReport
 import com.example.model.GiftSourceScanStatus
 import com.example.model.GiftValidationStatus
 import com.example.model.WebSearchHandoffLink
+import com.example.ui.theme.cyberColors
 
 /**
  * Inline Shared Gift Links subsection embedded inside the Paywall & Archive Recovery panel.
@@ -122,12 +122,13 @@ fun InlineGiftLinkRecoverySection(
     var inspectedReport by remember { mutableStateOf<GiftSourceReport?>(null) }
     var inspectedCandidate by remember { mutableStateOf<GiftLinkCandidate?>(null) }
 
-    val emeraldAccent = Color(0xFF10B981)
-    val emeraldBg = Color(0xFF062E22)
-    val emeraldText = Color(0xFF6EE7B7)
-    val amberAccent = Color(0xFFF59E0B)
-    val amberBg = Color(0xFF2B1C06)
-    val amberText = Color(0xFFFDE68A)
+    val cyber = MaterialTheme.cyberColors
+    val emeraldAccent = cyber.successBorder
+    val emeraldBg = cyber.successBadgeBg
+    val emeraldText = cyber.onSuccessBadge
+    val amberAccent = cyber.warningBorder
+    val amberBg = cyber.warningBadgeBg
+    val amberText = cyber.onWarningBadge
 
     inspectedReport?.let { report ->
         GiftSourceDiagnosticDialog(
@@ -158,68 +159,20 @@ fun InlineGiftLinkRecoverySection(
             .testTag("gift_link_recovery_section"),
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        // Section header + Re-check action
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.weight(1f)
-            ) {
-                Icon(
-                    imageVector = Icons.Default.CardGiftcard,
-                    contentDescription = "Shared gift links",
-                    tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(14.dp)
-                )
-                Spacer(modifier = Modifier.width(6.dp))
-                Text(
-                    text = if (isSearching) {
-                        "SHARED GIFT LINKS · SCANNING SOCIAL..."
-                    } else {
-                        "SHARED GIFT LINKS · ${publisherName.uppercase()}"
-                    },
-                    style = MaterialTheme.typography.labelSmall.copy(
-                        fontFamily = FontFamily.Monospace,
-                        fontSize = 9.5.sp
-                    ),
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.primary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-
-            if (!isSearching) {
-                Row(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(6.dp))
-                        .clickable { onRecheckGiftLinks() }
-                        .padding(horizontal = 6.dp, vertical = 4.dp)
-                        .testTag("recheck_gift_links_button"),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Refresh,
-                        contentDescription = "Re-check gift links",
-                        tint = MaterialTheme.colorScheme.secondary,
-                        modifier = Modifier.size(14.dp)
-                    )
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Text(
-                        text = "RE-CHECK",
-                        style = MaterialTheme.typography.labelSmall.copy(
-                            fontFamily = FontFamily.Monospace,
-                            fontSize = 10.sp
-                        ),
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.secondary
-                    )
-                }
-            }
-        }
+        // High-contrast Cyberpunk HUD Section header + Re-check action
+        CyberSectionHeader(
+            title = if (isSearching) {
+                "SHARED GIFT LINKS · SCANNING SOCIAL..."
+            } else {
+                "SHARED GIFT LINKS · ${publisherName.uppercase()}"
+            },
+            icon = Icons.Default.CardGiftcard,
+            accentColor = MaterialTheme.colorScheme.primary,
+            actionLabel = if (!isSearching) "RE-CHECK" else null,
+            actionIcon = if (!isSearching) Icons.Default.Refresh else null,
+            actionTestTag = "recheck_gift_links_button",
+            onActionClick = if (!isSearching) onRecheckGiftLinks else null
+        )
 
         // Actionable Gift Link Candidates (Verified Unlocked first, then Unverified / Checking)
         for (candidate in actionable) {
@@ -232,6 +185,8 @@ fun InlineGiftLinkRecoverySection(
                 amberAccent = amberAccent,
                 amberBg = amberBg,
                 amberText = amberText,
+                successButtonBg = cyber.successButtonBg,
+                onSuccessButton = cyber.onSuccessButton,
                 onInspectStatus = { inspectedCandidate = candidate },
                 onCopyGiftLink = { onCopyGiftLink(candidate) },
                 onCopyGiftBundle = { onCopyGiftBundle(candidate) },
@@ -247,8 +202,8 @@ fun InlineGiftLinkRecoverySection(
                     .fillMaxWidth()
                     .testTag("no_gift_links_found_banner"),
                 shape = RoundedCornerShape(10.dp),
-                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.3f))
+                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f),
+                border = BorderStroke(1.2.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.65f))
             ) {
                 Text(
                     text = if (expired.isNotEmpty()) {
@@ -278,7 +233,7 @@ fun InlineGiftLinkRecoverySection(
                         GiftSourceScanStatus.RATE_LIMITED -> Triple(amberBg, amberAccent.copy(alpha = 0.7f), amberText)
                         else -> Triple(
                             MaterialTheme.colorScheme.surfaceVariant,
-                            MaterialTheme.colorScheme.outline.copy(alpha = 0.4f),
+                            MaterialTheme.colorScheme.outline.copy(alpha = 0.7f),
                             MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
@@ -336,8 +291,8 @@ fun InlineGiftLinkRecoverySection(
                     .heightIn(min = 48.dp)
                     .testTag("bluesky_auth_prompt_row"),
                 shape = RoundedCornerShape(10.dp),
-                color = amberBg.copy(alpha = 0.75f),
-                border = BorderStroke(1.dp, amberAccent.copy(alpha = 0.5f))
+                color = cyber.warningCalloutBg,
+                border = BorderStroke(1.2.dp, cyber.warningBorder.copy(alpha = 0.85f))
             ) {
                 Row(
                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
@@ -346,14 +301,14 @@ fun InlineGiftLinkRecoverySection(
                     Icon(
                         imageVector = Icons.Default.Key,
                         contentDescription = "Configure Bluesky App Password",
-                        tint = amberText,
+                        tint = cyber.onWarningCallout,
                         modifier = Modifier.size(16.dp)
                     )
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
                         text = "Bluesky blocked public search (403). Tap to add an optional Bluesky App Password in Protection, or use Bluesky Web below.",
                         style = MaterialTheme.typography.bodySmall,
-                        color = amberText,
+                        color = cyber.onWarningCallout,
                         lineHeight = 15.sp,
                         modifier = Modifier.weight(1f)
                     )
@@ -370,8 +325,8 @@ fun InlineGiftLinkRecoverySection(
                     .heightIn(min = 48.dp)
                     .testTag("reddit_auth_prompt_row"),
                 shape = RoundedCornerShape(10.dp),
-                color = amberBg.copy(alpha = 0.75f),
-                border = BorderStroke(1.dp, amberAccent.copy(alpha = 0.5f))
+                color = cyber.warningCalloutBg,
+                border = BorderStroke(1.2.dp, cyber.warningBorder.copy(alpha = 0.85f))
             ) {
                 Row(
                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
@@ -380,14 +335,14 @@ fun InlineGiftLinkRecoverySection(
                     Icon(
                         imageVector = Icons.Default.Lock,
                         contentDescription = "Sign into isolated Reddit WebView profile",
-                        tint = amberText,
+                        tint = cyber.onWarningCallout,
                         modifier = Modifier.size(16.dp)
                     )
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
                         text = "Reddit blocks unauthenticated JSON search (403). Tap to sign into an isolated WebView profile, or use Reddit Web below.",
                         style = MaterialTheme.typography.bodySmall,
-                        color = amberText,
+                        color = cyber.onWarningCallout,
                         lineHeight = 15.sp,
                         modifier = Modifier.weight(1f)
                     )
@@ -422,15 +377,15 @@ fun InlineGiftLinkRecoverySection(
             }
         }
 
-        // Demoted Muted Footer for Expired / Locked Gift Links
+        // Demoted High-Contrast Footer for Expired / Locked Gift Links
         if (expired.isNotEmpty()) {
             Surface(
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("expired_gift_links_footer"),
                 shape = RoundedCornerShape(10.dp),
-                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
-                border = BorderStroke(1.dp, amberAccent.copy(alpha = 0.35f))
+                color = cyber.warningCalloutBg,
+                border = BorderStroke(1.2.dp, cyber.warningBorder.copy(alpha = 0.75f))
             ) {
                 Column(
                     modifier = Modifier.padding(10.dp),
@@ -443,7 +398,7 @@ fun InlineGiftLinkRecoverySection(
                             fontSize = 10.sp
                         ),
                         fontWeight = FontWeight.Bold,
-                        color = amberText.copy(alpha = 0.9f)
+                        color = cyber.onWarningCallout
                     )
                     for (dead in expired) {
                         Row(
@@ -459,7 +414,7 @@ fun InlineGiftLinkRecoverySection(
                                         fontSize = 10.sp
                                     ),
                                     fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    color = cyber.onWarningCallout
                                 )
                                 Text(
                                     text = dead.displayShortStatus,
@@ -468,7 +423,8 @@ fun InlineGiftLinkRecoverySection(
                                         fontSize = 9.5.sp,
                                         textDecoration = TextDecoration.Underline
                                     ),
-                                    color = amberText,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = cyber.onWarningCallout,
                                     modifier = Modifier
                                         .clip(RoundedCornerShape(4.dp))
                                         .clickable { inspectedCandidate = dead }
@@ -480,7 +436,7 @@ fun InlineGiftLinkRecoverySection(
                                 modifier = Modifier.heightIn(min = 34.dp),
                                 shape = RoundedCornerShape(6.dp),
                                 color = MaterialTheme.colorScheme.surface,
-                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.35f))
+                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.65f))
                             ) {
                                 Text(
                                     text = "Open ↗",
@@ -488,7 +444,8 @@ fun InlineGiftLinkRecoverySection(
                                         fontFamily = FontFamily.Monospace,
                                         fontSize = 10.sp
                                     ),
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onSurface,
                                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp)
                                 )
                             }
@@ -511,6 +468,8 @@ private fun GiftLinkCandidateCard(
     amberAccent: Color,
     amberBg: Color,
     amberText: Color,
+    successButtonBg: Color,
+    onSuccessButton: Color,
     onInspectStatus: () -> Unit,
     onCopyGiftLink: () -> Unit,
     onCopyGiftBundle: () -> Unit,
@@ -521,18 +480,18 @@ private fun GiftLinkCandidateCard(
     val isChecking = candidate.validationStatus == GiftValidationStatus.CHECKING
 
     val borderColor = when {
-        isVerified -> emeraldAccent.copy(alpha = 0.8f)
-        isChecking -> MaterialTheme.colorScheme.primary.copy(alpha = 0.5f)
-        else -> amberAccent.copy(alpha = 0.65f)
+        isVerified -> emeraldAccent.copy(alpha = 0.9f)
+        isChecking -> MaterialTheme.colorScheme.primary.copy(alpha = 0.75f)
+        else -> amberAccent.copy(alpha = 0.85f)
     }
     val badgeBg = when {
         isVerified -> emeraldBg
-        isChecking -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.6f)
+        isChecking -> MaterialTheme.colorScheme.primaryContainer
         else -> amberBg
     }
     val badgeText = when {
         isVerified -> emeraldText
-        isChecking -> MaterialTheme.colorScheme.primary
+        isChecking -> MaterialTheme.colorScheme.onPrimaryContainer
         else -> amberText
     }
 
@@ -541,8 +500,8 @@ private fun GiftLinkCandidateCard(
             .fillMaxWidth()
             .testTag("gift_candidate_card_${candidate.sourcePlatform.name.lowercase()}"),
         shape = RoundedCornerShape(12.dp),
-        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
-        border = BorderStroke(1.2.dp, borderColor)
+        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f),
+        border = BorderStroke(1.5.dp, borderColor)
     ) {
         Column(
             modifier = Modifier.padding(10.dp),
@@ -645,8 +604,8 @@ private fun GiftLinkCandidateCard(
                     shape = RoundedCornerShape(10.dp),
                     contentPadding = PaddingValues(horizontal = 8.dp),
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = if (isVerified) emeraldAccent else MaterialTheme.colorScheme.primary,
-                        contentColor = Color.Black
+                        containerColor = if (isVerified) successButtonBg else MaterialTheme.colorScheme.primary,
+                        contentColor = if (isVerified) onSuccessButton else MaterialTheme.colorScheme.onPrimary
                     )
                 ) {
                     Icon(
@@ -762,7 +721,7 @@ private fun WebSearchHandoffChip(
             .testTag("web_gift_search_${link.engineName.lowercase()}"),
         shape = RoundedCornerShape(8.dp),
         color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.45f))
+        border = BorderStroke(1.2.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.65f))
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
@@ -838,7 +797,7 @@ private fun GiftSourceDiagnosticDialog(
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 if (report.traceEntries.isNotEmpty()) {
-                    HorizontalDivider()
+                    CyberCompactDivider()
                     Text(
                         text = "HTTP Trace (${report.traceEntries.size} requests):",
                         style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),

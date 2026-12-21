@@ -1,9 +1,18 @@
 # Changelog — ZnepLinkCleaner (`com.znep.linkcleaner`)
 
 > **VIBE-CODED PROOF OF CONCEPT • MIT-0 LICENSE**
-> Every release of **ZnepLinkCleaner** ([https://linkcleaner.znep.com](https://linkcleaner.znep.com) | Public GitHub: **[https://github.com/znep/znep-link-cleaner](https://github.com/znep/znep-link-cleaner)** | License: **[MIT-0](LICENSE)** & **[Brand/AI Notice](NOTICE)**) is built iteratively via natural-language prompts. This changelog records every functional release (`v1.0.0` through `v35.0`), the exact user prompt that modified the application, and the resulting engineering changes.
+> Every release of **ZnepLinkCleaner** ([https://linkcleaner.znep.com](https://linkcleaner.znep.com) | Public GitHub: **[https://github.com/znep/znep-link-cleaner](https://github.com/znep/znep-link-cleaner)** | License: **[MIT-0](LICENSE)** & **[Brand/AI Notice](NOTICE)**) is built iteratively via natural-language prompts. This changelog records every functional release (`v1.0.0` through `v36.0`), the exact user prompt that modified the application, and the resulting engineering changes.
 
 ---
+
+## [v36.0] — Build 36 (December 21, 2026)
+### Full Light/Dark WCAG Contrast Audit, Theme-Aware Semantic Tokens & High-Contrast Cyberpunk Section Dividers
+- **Triggering User Prompt**:
+  > *"This yellow text in the filtered candidates list is unreadable.  Fix and do an audit for similar problems, text should all be accessible medium or high contrast.  Also make ux elements like dividers between result sections more high contrast and cyberpunk and less flat."*
+- **Highlights**:
+  - Fixed unreadable pale-yellow `Reason:` text (`#FDE68A` on white) inside the **Filtered Candidates** dialog, **Expired Gift Links** footer, **Paywalled Snapshots** footer, and `CleanResultCard` telemetry headers by introducing theme-aware `CyberSemanticColors` (`MaterialTheme.cyberColors`) meeting WCAG AA/AAA contrast across both Light and Dark themes.
+  - Completed a full Light & Dark mode contrast and accessibility audit across Clean, History, Stats, Protection, and all dialogs: upgraded light-mode accent palette (`#0B665F` primary, `#B44300` secondary replacing `#FB8500`, `#BE185D` tertiary, `#334155` secondary text), fixed dark-on-dark `Copy Gift` button labels in Light Mode, fixed pale-pink Stats reset icons and `outline`-tinted text/chevrons, aligned `onPrimaryContainer`/`onSecondaryContainer` badges, and enforced `48dp` touch targets on secondary interactive controls.
+  - Replaced flat gray dividers and section headers with dimensional high-contrast cyberpunk HUD components (`CyberComponents.kt`): dual-track glowing `CyberSectionDivider` signal rails with chamfered terminal caps, telemetry slashes, and bordered HUD chips between result sections; `CyberCompactDivider` inside modals; `CyberSectionHeader` bars with neon anchor stripes and bordered `RE-CHECK` pills; `CyberShellRail` top/bottom chrome horizons; and `cyberCornerBrackets` reticle accents on primary cards.
 
 ## [v35.0] — Build 35 (December 21, 2026)
 ### Pixel Tablet Safe-Inset Reddit Login Layout, Chrome User-Agent Sanitization & Resilient HTML Fallback for Reddit 403s

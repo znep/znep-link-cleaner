@@ -31,7 +31,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -68,6 +67,7 @@ import com.example.model.SecuritySeverity
 import com.example.model.StrippedParam
 import com.example.model.SyndicatedLookupState
 import com.example.model.SyndicatedReprintCandidate
+import com.example.ui.theme.cyberColors
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -130,29 +130,36 @@ fun CleanResultCard(
         SyndicatedLookupState.Idle -> false
     }
 
-    val emeraldAccent = Color(0xFF10B981)
-    val emeraldContainer = Color(0xFF062E22)
-    val amberAccent = Color(0xFFF59E0B)
-    val amberContainer = Color(0xFF2B1C06)
-    val amberText = Color(0xFFFDE68A)
+    val cyber = MaterialTheme.cyberColors
+    val emeraldAccent = cyber.successBorder
+    val emeraldContainer = cyber.successBadgeBg
+    val amberAccent = cyber.warningBorder
+    val amberContainer = cyber.warningBadgeBg
+    val amberText = cyber.onWarningBadge
 
     val cardBorderColor = when {
-        hasVerifiedGift || hasVerifiedSyndicated || hasVerifiedArchive -> emeraldAccent.copy(alpha = 0.75f)
-        accessAssessment?.alreadyHasGiftToken == true -> emeraldAccent.copy(alpha = 0.7f)
-        isRestricted -> amberAccent.copy(alpha = 0.75f)
-        isUnchanged && !hasWarnings -> emeraldAccent.copy(alpha = 0.6f)
-        else -> MaterialTheme.colorScheme.primary.copy(alpha = 0.5f)
+        hasVerifiedGift || hasVerifiedSyndicated || hasVerifiedArchive -> emeraldAccent.copy(alpha = 0.9f)
+        accessAssessment?.alreadyHasGiftToken == true -> emeraldAccent.copy(alpha = 0.85f)
+        isRestricted -> amberAccent.copy(alpha = 0.9f)
+        isUnchanged && !hasWarnings -> emeraldAccent.copy(alpha = 0.8f)
+        else -> MaterialTheme.colorScheme.primary.copy(alpha = 0.75f)
     }
 
     Card(
         modifier = modifier
             .fillMaxWidth()
+            .cyberCornerBrackets(
+                color = cardBorderColor,
+                cornerLength = 12.dp,
+                strokeWidth = 2.dp,
+                inset = 4.dp
+            )
             .testTag("clean_result_card"),
         shape = RoundedCornerShape(18.dp),
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.surface
         ),
-        border = BorderStroke(width = 1.5.dp, color = cardBorderColor)
+        border = BorderStroke(width = 1.6.dp, color = cardBorderColor)
     ) {
         Column(
             modifier = Modifier
@@ -197,13 +204,13 @@ fun CleanResultCard(
                             modifier = Modifier.testTag("status_badge_cleaned"),
                             shape = RoundedCornerShape(8.dp),
                             color = MaterialTheme.colorScheme.primaryContainer,
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.6f))
+                            border = BorderStroke(1.2.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.75f))
                         ) {
                             Text(
                                 text = cleanedLabel,
                                 style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
                                 fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.primary,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer,
                                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
                             )
                         }
@@ -296,13 +303,13 @@ fun CleanResultCard(
                                 modifier = Modifier.testTag("status_badge_cleaned"),
                                 shape = RoundedCornerShape(8.dp),
                                 color = MaterialTheme.colorScheme.primaryContainer,
-                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.6f))
+                                border = BorderStroke(1.2.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.75f))
                             ) {
                                 Text(
                                     text = "[ CLEANED ]",
                                     style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
                                     fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.primary,
+                                    color = MaterialTheme.colorScheme.onPrimaryContainer,
                                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
                                 )
                             }
@@ -339,13 +346,13 @@ fun CleanResultCard(
                         Surface(
                             shape = RoundedCornerShape(8.dp),
                             color = MaterialTheme.colorScheme.secondaryContainer,
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.secondary.copy(alpha = 0.6f))
+                            border = BorderStroke(1.2.dp, MaterialTheme.colorScheme.secondary.copy(alpha = 0.75f))
                         ) {
                             Text(
                                 text = "-${result.percentReduction}%",
                                 style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
                                 fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.secondary,
+                                color = MaterialTheme.colorScheme.onSecondaryContainer,
                                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
                             )
                         }
@@ -355,13 +362,13 @@ fun CleanResultCard(
                             modifier = Modifier.testTag("delta_badge_product_named"),
                             shape = RoundedCornerShape(8.dp),
                             color = MaterialTheme.colorScheme.secondaryContainer,
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.secondary.copy(alpha = 0.6f))
+                            border = BorderStroke(1.2.dp, MaterialTheme.colorScheme.secondary.copy(alpha = 0.75f))
                         ) {
                             Text(
                                 text = "PRODUCT NAMED",
                                 style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
                                 fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.secondary,
+                                color = MaterialTheme.colorScheme.onSecondaryContainer,
                                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
                             )
                         }
@@ -477,10 +484,10 @@ fun CleanResultCard(
                                     onClick = onExpandShortlinkNow,
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .height(38.dp)
+                                        .height(48.dp)
                                         .testTag("expand_shortlink_now_button"),
                                     shape = RoundedCornerShape(8.dp),
-                                    border = BorderStroke(1.dp, Color(0xFFF97316))
+                                    border = BorderStroke(1.2.dp, Color(0xFFF97316))
                                 ) {
                                     Icon(
                                         imageVector = Icons.Default.ElectricBolt,
@@ -564,7 +571,7 @@ fun CleanResultCard(
                         .clickable { onCopy(result.cleanedUrl) },
                     shape = RoundedCornerShape(10.dp),
                     color = MaterialTheme.colorScheme.surfaceVariant,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.3f))
+                    border = BorderStroke(1.2.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.6f))
                 ) {
                     Column(modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)) {
                         if (result.strippedParams.isNotEmpty() || hopCount > 0) {
@@ -690,11 +697,11 @@ fun CleanResultCard(
                     shape = RoundedCornerShape(12.dp),
                     color = MaterialTheme.colorScheme.surfaceVariant,
                     border = BorderStroke(
-                        width = 1.dp,
+                        width = 1.2.dp,
                         color = if (isUnchanged && !hasWarnings) {
-                            emeraldAccent.copy(alpha = 0.45f)
+                            emeraldAccent.copy(alpha = 0.75f)
                         } else {
-                            MaterialTheme.colorScheme.outline.copy(alpha = 0.3f)
+                            MaterialTheme.colorScheme.outline.copy(alpha = 0.6f)
                         }
                     )
                 ) {
@@ -708,8 +715,8 @@ fun CleanResultCard(
                             style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
                             fontWeight = FontWeight.Bold,
                             color = when {
-                                isUnchanged && hasWarnings -> amberText
-                                isUnchanged -> Color(0xFF6EE7B7)
+                                isUnchanged && hasWarnings -> cyber.warningText
+                                isUnchanged -> cyber.successText
                                 else -> MaterialTheme.colorScheme.primary
                             }
                         )
@@ -947,15 +954,16 @@ fun CleanResultCard(
             // Inline Paywall & Web Archive Recovery inside the SAME unified card
             if (showArchiveSection) {
                 Spacer(modifier = Modifier.height(10.dp))
-                HorizontalDivider(
-                    thickness = 1.dp,
-                    color = if (isRestricted) {
-                        amberAccent.copy(alpha = 0.35f)
-                    } else {
-                        MaterialTheme.colorScheme.outline.copy(alpha = 0.25f)
-                    }
+                CyberSectionDivider(
+                    label = when {
+                        isRestricted -> "ACCESS RECOVERY"
+                        isArchiveActive -> "RECOVERY PIPELINE"
+                        else -> null
+                    },
+                    accentColor = if (isRestricted) amberAccent else cyber.cyberRailPrimary,
+                    secondaryColor = if (isRestricted) cyber.cyberRailPrimary else cyber.cyberRailSecondary
                 )
-                Spacer(modifier = Modifier.height(if (isArchiveActive) 10.dp else 4.dp))
+                Spacer(modifier = Modifier.height(if (isArchiveActive) 8.dp else 4.dp))
                 InlineArchiveRecoveryContent(
                     cleanedUrl = result.cleanedUrl,
                     accessAssessment = accessAssessment,
@@ -1003,12 +1011,13 @@ private fun RedirectHopRow(hop: RedirectHop) {
                 Spacer(modifier = Modifier.width(6.dp))
                 Surface(
                     shape = RoundedCornerShape(4.dp),
-                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f)
+                    color = MaterialTheme.colorScheme.primaryContainer
                 ) {
                     Text(
                         text = hop.mechanism,
                         style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace, fontSize = 9.sp),
-                        color = MaterialTheme.colorScheme.primary,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer,
                         modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp)
                     )
                 }
@@ -1026,10 +1035,10 @@ private fun RedirectHopRow(hop: RedirectHop) {
 
 @Composable
 private fun SecurityAdvisoryItem(advisory: SecurityAdvisory) {
-    val badgeColor = when (advisory.severity) {
-        SecuritySeverity.HIGH -> Color(0xFFEF4444)
-        SecuritySeverity.MEDIUM -> Color(0xFFF59E0B)
-        SecuritySeverity.LOW -> Color(0xFF38BDF8)
+    val (badgeBorder, badgeText) = when (advisory.severity) {
+        SecuritySeverity.HIGH -> Pair(Color(0xFFEF4444), Color(0xFFFCA5A5))
+        SecuritySeverity.MEDIUM -> Pair(Color(0xFFF59E0B), Color(0xFFFDE68A))
+        SecuritySeverity.LOW -> Pair(Color(0xFF38BDF8), Color(0xFFBAE6FD))
     }
     Column(
         modifier = Modifier
@@ -1039,14 +1048,14 @@ private fun SecurityAdvisoryItem(advisory: SecurityAdvisory) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Surface(
                 shape = RoundedCornerShape(4.dp),
-                color = badgeColor.copy(alpha = 0.22f),
-                border = BorderStroke(1.dp, badgeColor.copy(alpha = 0.7f))
+                color = badgeBorder.copy(alpha = 0.22f),
+                border = BorderStroke(1.dp, badgeBorder.copy(alpha = 0.85f))
             ) {
                 Text(
                     text = advisory.severity.name,
                     style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace, fontSize = 9.sp),
                     fontWeight = FontWeight.Bold,
-                    color = badgeColor,
+                    color = badgeText,
                     modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
                 )
             }
@@ -1114,13 +1123,14 @@ private fun ParamDetailRow(param: StrippedParam) {
             }
             Surface(
                 shape = RoundedCornerShape(4.dp),
-                color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.6f)
+                color = MaterialTheme.colorScheme.primaryContainer
             ) {
                 Text(
                     text = param.category,
                     style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp)
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                    modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp)
                 )
             }
         }

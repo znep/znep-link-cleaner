@@ -66,6 +66,9 @@ import com.example.cleaner.NetworkRequestOutcome
 import com.example.data.NetworkCategoryCatalog
 import com.example.data.NetworkCategoryStatEntity
 import com.example.data.NetworkRequestLogEntity
+import com.example.ui.components.CyberSectionDivider
+import com.example.ui.components.cyberCornerBrackets
+import com.example.ui.theme.cyberColors
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -150,15 +153,16 @@ fun NetworkStatsScreen(
         }
     }
 
-    val emeraldAccent = Color(0xFF10B981)
-    val emeraldBg = Color(0xFF062E22)
-    val emeraldText = Color(0xFF6EE7B7)
-    val amberAccent = Color(0xFFF59E0B)
-    val amberBg = Color(0xFF2B1C06)
-    val amberText = Color(0xFFFDE68A)
-    val crimsonAccent = Color(0xFFEF4444)
-    val crimsonBg = Color(0xFF380707)
-    val crimsonText = Color(0xFFFCA5A5)
+    val cyber = MaterialTheme.cyberColors
+    val emeraldAccent = cyber.successBorder
+    val emeraldBg = cyber.successBadgeBg
+    val emeraldText = cyber.onSuccessBadge
+    val amberAccent = cyber.warningBorder
+    val amberBg = cyber.warningBadgeBg
+    val amberText = cyber.onWarningBadge
+    val crimsonAccent = cyber.dangerBorder
+    val crimsonBg = cyber.dangerBadgeBg
+    val crimsonText = cyber.onDangerBadge
 
     if (showResetConfirm) {
         AlertDialog(
@@ -199,9 +203,15 @@ fun NetworkStatsScreen(
             Card(
                 shape = RoundedCornerShape(18.dp),
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.4f)),
+                border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.65f)),
                 modifier = Modifier
                     .fillMaxWidth()
+                    .cyberCornerBrackets(
+                        color = MaterialTheme.colorScheme.primary,
+                        cornerLength = 10.dp,
+                        strokeWidth = 2.dp,
+                        inset = 4.dp
+                    )
                     .testTag("telemetry_overview_card")
             ) {
                 Column(
@@ -253,16 +263,16 @@ fun NetworkStatsScreen(
                             value = if (totalLifetimeRequests > 0) "$overallWorkingPct%" else "—",
                             accent = when {
                                 totalLifetimeRequests == 0 -> MaterialTheme.colorScheme.onSurfaceVariant
-                                overallWorkingPct >= 75 -> emeraldAccent
-                                overallWorkingPct >= 40 -> amberAccent
-                                else -> crimsonAccent
+                                overallWorkingPct >= 75 -> cyber.successText
+                                overallWorkingPct >= 40 -> cyber.warningText
+                                else -> cyber.dangerText
                             },
                             modifier = Modifier.weight(1f)
                         )
                         TelemetryMetricBox(
                             label = "FAIL/BLK",
                             value = totalFailedRequests.toString(),
-                            accent = if (totalFailedRequests > 0) crimsonAccent else emeraldAccent,
+                            accent = if (totalFailedRequests > 0) cyber.dangerText else cyber.successText,
                             modifier = Modifier.weight(1f)
                         )
                         TelemetryMetricBox(
@@ -358,13 +368,13 @@ fun NetworkStatsScreen(
                                 .testTag("reset_telemetry_button"),
                             shape = RoundedCornerShape(10.dp),
                             contentPadding = PaddingValues(horizontal = 10.dp),
-                            border = BorderStroke(1.dp, crimsonAccent.copy(alpha = 0.45f))
+                            border = BorderStroke(1.2.dp, cyber.dangerBorder.copy(alpha = 0.75f))
                         ) {
                             Icon(
                                 imageVector = Icons.Default.DeleteSweep,
                                 contentDescription = "Reset local stats",
                                 modifier = Modifier.size(16.dp),
-                                tint = crimsonText
+                                tint = cyber.dangerText
                             )
                         }
                     }
@@ -540,6 +550,12 @@ fun NetworkStatsScreen(
 
             // Chronological Request/Response Log Section Header & Filters
             item {
+                Spacer(modifier = Modifier.height(4.dp))
+                CyberSectionDivider(
+                    label = "HTTP REQUEST LOG",
+                    accentColor = cyber.cyberRailPrimary,
+                    secondaryColor = cyber.cyberRailSecondary
+                )
                 Spacer(modifier = Modifier.height(6.dp))
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Row(
@@ -562,7 +578,7 @@ fun NetworkStatsScreen(
                                 modifier = Modifier.heightIn(min = 48.dp),
                                 shape = RoundedCornerShape(8.dp),
                                 color = MaterialTheme.colorScheme.primaryContainer,
-                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.6f))
+                                border = BorderStroke(1.2.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.75f))
                             ) {
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
@@ -575,13 +591,13 @@ fun NetworkStatsScreen(
                                             fontSize = 9.5.sp
                                         ),
                                         fontWeight = FontWeight.Bold,
-                                        color = MaterialTheme.colorScheme.primary
+                                        color = MaterialTheme.colorScheme.onPrimaryContainer
                                     )
                                     Spacer(modifier = Modifier.width(4.dp))
                                     Icon(
                                         imageVector = Icons.Default.Close,
                                         contentDescription = "Clear category filter",
-                                        tint = MaterialTheme.colorScheme.primary,
+                                        tint = MaterialTheme.colorScheme.onPrimaryContainer,
                                         modifier = Modifier.size(13.dp)
                                     )
                                 }
@@ -623,7 +639,7 @@ fun NetworkStatsScreen(
                                             fontSize = 9.5.sp
                                         ),
                                         fontWeight = FontWeight.Bold,
-                                        color = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                                        color = if (active) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                 }
                             }
@@ -717,15 +733,21 @@ private fun CategoryStatCard(
     crimsonAccent: Color,
     onClick: () -> Unit
 ) {
-    val healthColor = when {
+    val cyber = MaterialTheme.cyberColors
+    val healthBarColor = when {
         stat.workingRatePercent >= 75 -> emeraldAccent
         stat.workingRatePercent >= 30 -> amberAccent
         else -> crimsonAccent
     }
+    val healthTextColor = when {
+        stat.workingRatePercent >= 75 -> cyber.successText
+        stat.workingRatePercent >= 30 -> cyber.warningText
+        else -> cyber.dangerText
+    }
     val borderColor = when {
         isSelected -> MaterialTheme.colorScheme.primary
-        stat.isConsistentlyFailing -> crimsonAccent.copy(alpha = 0.8f)
-        else -> MaterialTheme.colorScheme.outline.copy(alpha = 0.35f)
+        stat.isConsistentlyFailing -> crimsonAccent.copy(alpha = 0.85f)
+        else -> MaterialTheme.colorScheme.outline.copy(alpha = 0.6f)
     }
     val lastUpdatedLabel = remember(stat.lastUpdatedMs) {
         SimpleDateFormat("MMM d, HH:mm", Locale.getDefault()).format(Date(stat.lastUpdatedMs))
@@ -742,7 +764,7 @@ private fun CategoryStatCard(
         } else {
             MaterialTheme.colorScheme.surface
         },
-        border = BorderStroke(if (isSelected) 1.5.dp else 1.dp, borderColor)
+        border = BorderStroke(if (isSelected) 1.5.dp else 1.2.dp, borderColor)
     ) {
         Column(
             modifier = Modifier.padding(12.dp),
@@ -776,14 +798,14 @@ private fun CategoryStatCard(
 
                 Surface(
                     shape = RoundedCornerShape(6.dp),
-                    color = healthColor.copy(alpha = 0.16f),
-                    border = BorderStroke(1.dp, healthColor.copy(alpha = 0.7f))
+                    color = healthBarColor.copy(alpha = 0.14f),
+                    border = BorderStroke(1.2.dp, healthBarColor.copy(alpha = 0.8f))
                 ) {
                     Text(
                         text = "${stat.workingRatePercent}% OK",
                         style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
                         fontWeight = FontWeight.Bold,
-                        color = healthColor,
+                        color = healthTextColor,
                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
                     )
                 }
@@ -802,7 +824,7 @@ private fun CategoryStatCard(
                         .fillMaxWidth(fraction = (stat.workingRatePercent / 100f).coerceIn(0f, 1f))
                         .fillMaxHeight()
                         .clip(RoundedCornerShape(3.dp))
-                        .background(healthColor)
+                        .background(healthBarColor)
                 )
             }
 
@@ -825,7 +847,7 @@ private fun CategoryStatCard(
                         fontFamily = FontFamily.Monospace,
                         fontSize = 9.sp
                     ),
-                    color = MaterialTheme.colorScheme.outline
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
         }
@@ -933,7 +955,7 @@ private fun RequestLogRowCard(
                     Icon(
                         imageVector = if (expanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
                         contentDescription = if (expanded) "Collapse details" else "Expand details",
-                        tint = MaterialTheme.colorScheme.outline,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.size(16.dp)
                     )
                 }
@@ -958,7 +980,7 @@ private fun RequestLogRowCard(
                         fontFamily = FontFamily.Monospace,
                         fontSize = 9.sp
                     ),
-                    color = MaterialTheme.colorScheme.outline
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
 

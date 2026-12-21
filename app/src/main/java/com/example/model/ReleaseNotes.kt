@@ -34,6 +34,22 @@ object ReleaseHistory {
 
     val RELEASES = listOf(
         ReleaseNote(
+            version = "36.0",
+            buildNumber = 36,
+            releaseDate = "December 21, 2026",
+            title = "Full Light/Dark WCAG Contrast Audit, Theme-Aware Semantic Tokens & High-Contrast Cyberpunk Section Dividers",
+            userPrompt = "This yellow text in the filtered candidates list is unreadable.  Fix and do an audit for similar problems, text should all be accessible medium or high contrast.  Also make ux elements like dividers between result sections more high contrast and cyberpunk and less flat.",
+            highlights = listOf(
+                "Fixed unreadable pale-yellow Reason text (#FDE68A on white) inside the Syndicated Filtered Candidates dialog, Expired Gift Links footer, Paywalled Snapshots footer, and CleanResultCard telemetry headers by introducing theme-aware CyberSemanticColors (MaterialTheme.cyberColors) with WCAG AA/AAA contrast in both Light and Dark themes",
+                "Completed a full Light & Dark mode accessibility audit across Clean, History, Stats, Protection, and all recovery modals: darkened light-mode secondary orange (#FB8500 -> #B44300), primary teal (#0B665F), tertiary magenta (#BE185D), and muted outline text/icons; fixed dark-on-dark Copy Gift button text in Light Mode, pale pink reset icons in Stats, and container onPrimaryContainer/onSecondaryContainer pairings; enforced 48dp touch targets on secondary buttons and icons",
+                "Replaced flat Material dividers and section headers with custom high-contrast cyberpunk HUD elements (CyberComponents.kt): dual-track glowing CyberSectionDivider rails with chamfered terminal caps, telemetry slashes, and bordered HUD chips between recovery sections; CyberCompactDivider inside modals; structured CyberSectionHeader bars with neon anchor stripes and bordered RE-CHECK pills; CyberShellRail horizons on top/bottom chrome; and L-shaped cyberCornerBrackets reticle accents on key cards"
+            ),
+            technicalDetails = listOf(
+                "Added CyberComponents.kt (CyberSectionDivider, CyberCompactDivider, CyberSectionHeader, CyberShellRail, cyberCornerBrackets) and CyberSemanticColors / LocalCyberColors in Theme.kt + WCAG-upgraded tokens in Color.kt",
+                "Audited & updated SyndicatedRecoverySection.kt, GiftLinkRecoverySection.kt, ArchiveRecoverySection.kt, CleanResultCard.kt, ArchiveCheckDetailsDialog.kt, MainScreen.kt, CleanScreen.kt, NetworkStatsScreen.kt, HistoryScreen.kt, RulesScreen.kt, LicenseNoticeCard.kt, and StatsOverviewCard.kt; bumped versionCode to 36 / versionName to 36.0"
+            )
+        ),
+        ReleaseNote(
             version = "35.0",
             buildNumber = 35,
             releaseDate = "December 21, 2026",

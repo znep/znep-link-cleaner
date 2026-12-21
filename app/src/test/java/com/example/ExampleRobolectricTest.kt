@@ -658,8 +658,8 @@ class ExampleRobolectricTest {
     @Test
     fun `verify full release notes history completeness and prompts`() {
         val releases = com.example.model.ReleaseHistory.RELEASES
-        assertEquals(35, releases.size)
-        assertEquals("35.0", releases.first().version)
+        assertEquals(36, releases.size)
+        assertEquals("36.0", releases.first().version)
         assertEquals("1.0.0", releases.last().version)
         assertEquals("https://github.com/znep/znep-link-cleaner", com.example.model.ReleaseHistory.GITHUB_REPO_URL)
         assertTrue(releases.all { it.highlights.isNotEmpty() })
@@ -713,6 +713,56 @@ class ExampleRobolectricTest {
                     )
                 }
             }
+        }
+    }
+
+    @Test
+    fun `verify WCAG AA contrast ratios across Light and Dark theme and semantic color pairs`() {
+        fun contrastRatio(fg: androidx.compose.ui.graphics.Color, bg: androidx.compose.ui.graphics.Color): Double {
+            fun linearize(c: Float): Double =
+                if (c <= 0.03928f) c / 12.92 else Math.pow((c + 0.055) / 1.055, 2.4)
+            fun luminance(color: androidx.compose.ui.graphics.Color): Double =
+                0.2126 * linearize(color.red) + 0.7152 * linearize(color.green) + 0.0722 * linearize(color.blue)
+            val l1 = luminance(fg)
+            val l2 = luminance(bg)
+            return (maxOf(l1, l2) + 0.05) / (minOf(l1, l2) + 0.05)
+        }
+
+        fun assertAccessible(label: String, fg: androidx.compose.ui.graphics.Color, bg: androidx.compose.ui.graphics.Color, minRatio: Double = 4.5) {
+            val ratio = contrastRatio(fg, bg)
+            assertTrue("$label contrast ratio %.2f is below %.1f:1".format(ratio, minRatio), ratio >= minRatio)
+        }
+
+        val themes = listOf(
+            Triple("Light", com.example.ui.theme.LightColorScheme, com.example.ui.theme.LightCyberColors),
+            Triple("Dark", com.example.ui.theme.DarkColorScheme, com.example.ui.theme.DarkCyberColors)
+        )
+        for ((name, scheme, cyber) in themes) {
+            assertAccessible("$name onSurface/surface", scheme.onSurface, scheme.surface)
+            assertAccessible("$name onSurfaceVariant/surface", scheme.onSurfaceVariant, scheme.surface)
+            assertAccessible("$name onSurfaceVariant/surfaceVariant", scheme.onSurfaceVariant, scheme.surfaceVariant)
+            assertAccessible("$name primary/surface", scheme.primary, scheme.surface)
+            assertAccessible("$name secondary/surface", scheme.secondary, scheme.surface)
+            assertAccessible("$name tertiary/surface", scheme.tertiary, scheme.surface)
+            assertAccessible("$name onPrimary/primary", scheme.onPrimary, scheme.primary)
+            assertAccessible("$name onPrimaryContainer/primaryContainer", scheme.onPrimaryContainer, scheme.primaryContainer)
+            assertAccessible("$name onSecondaryContainer/secondaryContainer", scheme.onSecondaryContainer, scheme.secondaryContainer)
+            assertAccessible("$name error/surface", scheme.error, scheme.surface)
+
+            assertAccessible("$name successText/surface", cyber.successText, scheme.surface)
+            assertAccessible("$name warningText/surface", cyber.warningText, scheme.surface)
+            assertAccessible("$name dangerText/surface", cyber.dangerText, scheme.surface)
+            assertAccessible("$name infoText/surface", cyber.infoText, scheme.surface)
+            assertAccessible("$name successText/surfaceVariant", cyber.successText, scheme.surfaceVariant)
+            assertAccessible("$name warningText/surfaceVariant", cyber.warningText, scheme.surfaceVariant)
+            assertAccessible("$name dangerText/surfaceVariant", cyber.dangerText, scheme.surfaceVariant)
+            assertAccessible("$name onSuccessBadge/successBadgeBg", cyber.onSuccessBadge, cyber.successBadgeBg)
+            assertAccessible("$name onWarningBadge/warningBadgeBg", cyber.onWarningBadge, cyber.warningBadgeBg)
+            assertAccessible("$name onDangerBadge/dangerBadgeBg", cyber.onDangerBadge, cyber.dangerBadgeBg)
+            assertAccessible("$name onSuccessCallout/successCalloutBg", cyber.onSuccessCallout, cyber.successCalloutBg)
+            assertAccessible("$name onWarningCallout/warningCalloutBg", cyber.onWarningCallout, cyber.warningCalloutBg)
+            assertAccessible("$name onDangerCallout/dangerCalloutBg", cyber.onDangerCallout, cyber.dangerCalloutBg)
+            assertAccessible("$name onSuccessButton/successButtonBg", cyber.onSuccessButton, cyber.successButtonBg)
         }
     }
 

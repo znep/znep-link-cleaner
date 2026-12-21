@@ -1,4 +1,4 @@
-# ZnepLinkCleaner (`com.znep.linkcleaner`) — v35.0 (Build 35)
+# ZnepLinkCleaner (`com.znep.linkcleaner`) — v36.0 (Build 36)
 
 > **[ VIBE-CODED PROOF OF CONCEPT ]**
 > **ZnepLinkCleaner** is a 100% vibe-coded proof of concept Android application and web portal ([https://linkcleaner.znep.com](https://linkcleaner.znep.com)) with public source & prompt-tracked Git history at **[https://github.com/znep/znep-link-cleaner](https://github.com/znep/znep-link-cleaner)**. Built iteratively through natural-language prompts in Google AI Studio, every prompt that modified the application and its corresponding changes are permanently recorded in each separate Git commit message, this `README.md`, `CHANGELOG.md`, `ReleaseNotes.kt`, the in-app **Protection / Rules** tab, and on the public web portal (`index.html` & `repo.html`).
@@ -14,14 +14,23 @@
 ---
 
 ## Standing Maintenance Rules (Mandatory)
-1. **Always Include Full Release History & Prompts**: Every modification to the app must add a new version entry to `ReleaseNotes.kt`, `README.md`, `CHANGELOG.md`, `download_portal/index.html`, and `download_portal/repo.html`, including the exact `userPrompt` that triggered the change, while preserving all prior releases (`v1.0.0` – `v35.0`+).
+1. **Always Include Full Release History & Prompts**: Every modification to the app must add a new version entry to `ReleaseNotes.kt`, `README.md`, `CHANGELOG.md`, `download_portal/index.html`, and `download_portal/repo.html`, including the exact `userPrompt` that triggered the change, while preserving all prior releases (`v1.0.0` – `v36.0`+).
 2. **Preserve Vibe-Coded Proof of Concept Messaging**: Maintain clear messaging in the app, GitHub repository, and web portal that this project is a vibe-coded proof of concept.
 3. **Host Public Web Portal on GitHub Pages (Zero-Token GitHub Actions)**: Serve `https://linkcleaner.znep.com` directly via GitHub Pages and GitHub Releases automated by `.github/workflows/release-and-pages.yml` (no local container web server or container PAT), with the portal APK download linking directly to `ZnepLinkCleaner-v<version>.apk`.
 4. **Public GitHub Repo (`https://github.com/znep/znep-link-cleaner`) & Automated Prompt-Tracked Releases**: Pushing `main` triggers GitHub Actions to auto-extract the latest `User Prompt:` and `Changes:` from `ReleaseNotes.kt`, create the annotated `v<version>` tag, compile and upload `ZnepLinkCleaner-v<version>.apk`, `ZnepLinkCleaner.bundle`, `ZnepLinkCleaner-git.zip`, and `ZnepLinkCleaner-v<version>-source.zip` to GitHub Releases, refresh `git_commits.json`, and deploy `https://linkcleaner.znep.com`.
 
 ---
 
-## Complete Release Notes & Vibe-Coding Prompt History (`v1.0.0` – `v35.0`)
+## Complete Release Notes & Vibe-Coding Prompt History (`v1.0.0` – `v36.0`)
+
+### `v36.0` (Build 36) — December 21, 2026
+**Full Light/Dark WCAG Contrast Audit, Theme-Aware Semantic Tokens & High-Contrast Cyberpunk Section Dividers**
+- **User Prompt**:
+  > *"This yellow text in the filtered candidates list is unreadable.  Fix and do an audit for similar problems, text should all be accessible medium or high contrast.  Also make ux elements like dividers between result sections more high contrast and cyberpunk and less flat."*
+- **Changes**:
+  - Fixed unreadable pale-yellow `Reason:` text (`#FDE68A` on white) inside the **Filtered Candidates** dialog, **Expired Gift Links** footer, **Paywalled Snapshots** footer, and `CleanResultCard` telemetry headers by introducing theme-aware `CyberSemanticColors` (`MaterialTheme.cyberColors`) meeting WCAG AA/AAA contrast across both Light and Dark themes.
+  - Completed a full Light & Dark mode contrast and accessibility audit across Clean, History, Stats, Protection, and all dialogs: upgraded light-mode accent palette (`#0B665F` primary, `#B44300` secondary replacing `#FB8500`, `#BE185D` tertiary, `#334155` secondary text), fixed dark-on-dark `Copy Gift` button labels in Light Mode, fixed pale-pink Stats reset icons and `outline`-tinted text/chevrons, aligned `onPrimaryContainer`/`onSecondaryContainer` badges, and enforced `48dp` touch targets on secondary interactive controls.
+  - Replaced flat gray dividers and section headers with dimensional high-contrast cyberpunk HUD components (`CyberComponents.kt`): dual-track glowing `CyberSectionDivider` signal rails with chamfered terminal caps, telemetry slashes, and bordered HUD chips between result sections; `CyberCompactDivider` inside modals; `CyberSectionHeader` bars with neon anchor stripes and bordered `RE-CHECK` pills; `CyberShellRail` top/bottom chrome horizons; and `cyberCornerBrackets` reticle accents on primary cards.
 
 ### `v35.0` (Build 35) — December 21, 2026
 **Pixel Tablet Safe-Inset Reddit Login Layout, Chrome User-Agent Sanitization & Resilient HTML Fallback for Reddit 403s**

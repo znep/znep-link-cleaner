@@ -67,6 +67,7 @@ import com.example.model.SyndicatedLookupState
 import com.example.model.SyndicatedReprintCandidate
 import com.example.ui.SampleType
 import com.example.ui.components.CleanResultCard
+import com.example.ui.components.cyberCornerBrackets
 
 @Composable
 fun CleanScreen(
@@ -140,7 +141,7 @@ fun CleanScreen(
             Card(
                 shape = RoundedCornerShape(14.dp),
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.4f)),
+                border = BorderStroke(1.2.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.65f)),
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("compact_input_bar")
@@ -197,7 +198,7 @@ fun CleanScreen(
                         Icon(
                             imageVector = Icons.Default.Clear,
                             contentDescription = "Clear input",
-                            tint = MaterialTheme.colorScheme.outline,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.size(20.dp)
                         )
                     }
@@ -208,8 +209,15 @@ fun CleanScreen(
             Card(
                 shape = RoundedCornerShape(18.dp),
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.4f)),
-                modifier = Modifier.fillMaxWidth()
+                border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.6f)),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .cyberCornerBrackets(
+                        color = MaterialTheme.colorScheme.primary,
+                        cornerLength = 10.dp,
+                        strokeWidth = 2.dp,
+                        inset = 4.dp
+                    )
             ) {
                 Column(modifier = Modifier.padding(16.dp)) {
                     // Console Header bar
@@ -280,7 +288,7 @@ fun CleanScreen(
                             Text(
                                 text = "Paste or share dirty URL...",
                                 style = MaterialTheme.typography.bodyMedium.copy(fontFamily = FontFamily.Monospace),
-                                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
+                                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.78f)
                             )
                         },
                         textStyle = MaterialTheme.typography.bodyMedium.copy(fontFamily = FontFamily.Monospace),
@@ -296,14 +304,14 @@ fun CleanScreen(
                                     Icon(
                                         imageVector = Icons.Default.Clear,
                                         contentDescription = "Clear input",
-                                        tint = MaterialTheme.colorScheme.outline
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                 }
                             }
                         },
                         colors = OutlinedTextFieldDefaults.colors(
                             focusedBorderColor = MaterialTheme.colorScheme.primary,
-                            unfocusedBorderColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.4f)
+                            unfocusedBorderColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.65f)
                         )
                     )
 
@@ -320,10 +328,10 @@ fun CleanScreen(
                             },
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(42.dp)
+                                .height(48.dp)
                                 .testTag("paste_clipboard_button"),
                             shape = RoundedCornerShape(8.dp),
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.secondary.copy(alpha = 0.6f))
+                            border = BorderStroke(1.2.dp, MaterialTheme.colorScheme.secondary.copy(alpha = 0.75f))
                         ) {
                             Icon(
                                 imageVector = Icons.Default.ContentPaste,
@@ -476,7 +484,8 @@ fun CleanScreen(
             Text(
                 text = "TEST:",
                 style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace, fontSize = 10.sp),
-                color = MaterialTheme.colorScheme.outline
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
             )
             Spacer(modifier = Modifier.width(8.dp))
             Row(
@@ -499,20 +508,21 @@ fun CleanScreen(
         Surface(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(10.dp),
-            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f),
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.15f))
+            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f),
+            border = BorderStroke(1.2.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.55f))
         ) {
             Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
                 Text(
                     text = "// SYSTEM PROTOCOL: Tap 'Share' in any browser or app and select ZnepLinkCleaner.",
                     style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace, fontSize = 10.sp),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.85f)
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 Spacer(modifier = Modifier.height(3.dp))
                 Text(
                     text = "// VIBE-CODED PROOF OF CONCEPT: Built iteratively via prompts. View full prompt & release history in the Protection tab, at linkcleaner.znep.com, or on GitHub.",
                     style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace, fontSize = 9.5.sp),
-                    color = MaterialTheme.colorScheme.primary.copy(alpha = 0.85f)
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.primary
                 )
                 Spacer(modifier = Modifier.height(6.dp))
                 Row(
@@ -541,11 +551,12 @@ private fun RetroChip(label: String, onClick: () -> Unit) {
         onClick = onClick,
         shape = RoundedCornerShape(6.dp),
         color = MaterialTheme.colorScheme.surfaceVariant,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.3f))
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.65f))
     ) {
         Text(
             text = label,
             style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
+            fontWeight = FontWeight.SemiBold,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
         )

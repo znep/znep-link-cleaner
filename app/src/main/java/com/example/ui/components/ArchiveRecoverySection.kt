@@ -60,6 +60,7 @@ import com.example.model.GiftLinkCandidate
 import com.example.model.GiftLookupState
 import com.example.model.SyndicatedLookupState
 import com.example.model.SyndicatedReprintCandidate
+import com.example.ui.theme.cyberColors
 
 /**
  * Inline archive recovery content embedded directly inside the unified [CleanResultCard].
@@ -105,8 +106,9 @@ fun InlineArchiveRecoveryContent(
 
     var inspectedCandidate by remember { mutableStateOf<ArchiveCandidate?>(null) }
 
-    val amberBorder = Color(0xFFF59E0B)
-    val amberText = Color(0xFFFDE68A)
+    val cyber = MaterialTheme.cyberColors
+    val amberBorder = cyber.warningBorder
+    val amberText = cyber.onWarningBadge
 
     inspectedCandidate?.let { selected ->
         ArchiveCheckDetailsDialog(
@@ -188,7 +190,7 @@ fun InlineArchiveRecoveryContent(
                         Surface(
                             shape = RoundedCornerShape(6.dp),
                             color = MaterialTheme.colorScheme.surfaceVariant,
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.3f))
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.6f))
                         ) {
                             Text(
                                 text = signal,
@@ -205,8 +207,8 @@ fun InlineArchiveRecoveryContent(
                         Surface(
                             modifier = Modifier.testTag("gift_links_supported_chip"),
                             shape = RoundedCornerShape(6.dp),
-                            color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f),
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.55f))
+                            color = MaterialTheme.colorScheme.primaryContainer,
+                            border = BorderStroke(1.2.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.75f))
                         ) {
                             Text(
                                 text = "GIFT LINKS SUPPORTED",
@@ -215,7 +217,7 @@ fun InlineArchiveRecoveryContent(
                                     fontSize = 10.sp
                                 ),
                                 fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.primary,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer,
                                 modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                             )
                         }
@@ -241,8 +243,8 @@ fun InlineArchiveRecoveryContent(
             Surface(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(8.dp),
-                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.25f))
+                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f),
+                border = BorderStroke(1.2.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.55f))
             ) {
                 Column(modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)) {
                     Text(
@@ -283,9 +285,10 @@ fun InlineArchiveRecoveryContent(
                 onOpenRedditLogin = onOpenRedditLogin
             )
             if (syndicatedLookupState !is SyndicatedLookupState.Idle || archiveLookupState !is ArchiveLookupState.Idle) {
-                HorizontalDivider(
-                    thickness = 1.dp,
-                    color = MaterialTheme.colorScheme.outline.copy(alpha = 0.25f)
+                CyberSectionDivider(
+                    label = if (syndicatedLookupState !is SyndicatedLookupState.Idle) "SYNDICATED" else "ARCHIVES",
+                    accentColor = cyber.cyberRailPrimary,
+                    secondaryColor = cyber.cyberRailSecondary
                 )
             }
         }
@@ -302,9 +305,10 @@ fun InlineArchiveRecoveryContent(
                 onOpenUrl = onOpenArchive
             )
             if (archiveLookupState !is ArchiveLookupState.Idle) {
-                HorizontalDivider(
-                    thickness = 1.dp,
-                    color = MaterialTheme.colorScheme.outline.copy(alpha = 0.25f)
+                CyberSectionDivider(
+                    label = "WEB ARCHIVES",
+                    accentColor = cyber.cyberRailPrimary,
+                    secondaryColor = cyber.cyberRailSecondary
                 )
             }
         }
@@ -370,60 +374,26 @@ fun InlineArchiveRecoveryContent(
                 val paywalledSnapshots = candidates.filter { it.isPaywalledSnapshot }
                 val unavailable = candidates.filter { !it.isActionable && !it.isPaywalledSnapshot }
 
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = if (archiveLookupState is ArchiveLookupState.Searching) {
-                            "ARCHIVES BY TRUST · VALIDATING..."
-                        } else {
-                            "ARCHIVES BY TRUST · TAP STATUS FOR DETAILS"
-                        },
-                        style = MaterialTheme.typography.labelSmall.copy(
-                            fontFamily = FontFamily.Monospace,
-                            fontSize = 9.5.sp
-                        ),
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.primary
-                    )
-
-                    if (archiveLookupState is ArchiveLookupState.Completed) {
-                        Row(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(6.dp))
-                                .clickable { onSearchArchives() }
-                                .padding(horizontal = 6.dp, vertical = 4.dp)
-                                .testTag("recheck_archives_button"),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Refresh,
-                                contentDescription = "Re-check archives",
-                                tint = MaterialTheme.colorScheme.secondary,
-                                modifier = Modifier.size(14.dp)
-                            )
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text(
-                                text = "RE-CHECK",
-                                style = MaterialTheme.typography.labelSmall.copy(
-                                    fontFamily = FontFamily.Monospace,
-                                    fontSize = 10.sp
-                                ),
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.secondary
-                            )
-                        }
-                    }
-                }
+                CyberSectionHeader(
+                    title = if (archiveLookupState is ArchiveLookupState.Searching) {
+                        "ARCHIVES BY TRUST · VALIDATING..."
+                    } else {
+                        "ARCHIVES BY TRUST · TAP STATUS"
+                    },
+                    icon = Icons.Default.Archive,
+                    accentColor = MaterialTheme.colorScheme.primary,
+                    actionLabel = if (archiveLookupState is ArchiveLookupState.Completed) "RE-CHECK" else null,
+                    actionIcon = if (archiveLookupState is ArchiveLookupState.Completed) Icons.Default.Refresh else null,
+                    actionTestTag = "recheck_archives_button",
+                    onActionClick = if (archiveLookupState is ArchiveLookupState.Completed) onSearchArchives else null
+                )
 
                 if (actionable.isEmpty() && archiveLookupState is ArchiveLookupState.Completed) {
                     Surface(
                         modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(10.dp),
-                        color = MaterialTheme.colorScheme.surfaceVariant,
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.3f))
+                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f),
+                        border = BorderStroke(1.2.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.65f))
                     ) {
                         Text(
                             text = if (paywalledSnapshots.isNotEmpty()) {
@@ -459,15 +429,15 @@ fun InlineArchiveRecoveryContent(
                     )
                 }
 
-                // Demoted Muted Footer: Confirmed Paywalled Snapshots with clickable per-provider status link
+                // Demoted High-Contrast Footer: Confirmed Paywalled Snapshots with clickable per-provider status link
                 if (paywalledSnapshots.isNotEmpty()) {
                     Surface(
                         modifier = Modifier
                             .fillMaxWidth()
                             .testTag("paywalled_snapshots_footer"),
                         shape = RoundedCornerShape(10.dp),
-                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
-                        border = BorderStroke(1.dp, amberBorder.copy(alpha = 0.35f))
+                        color = cyber.warningCalloutBg,
+                        border = BorderStroke(1.2.dp, amberBorder.copy(alpha = 0.75f))
                     ) {
                         Column(
                             modifier = Modifier.padding(10.dp),
@@ -480,7 +450,7 @@ fun InlineArchiveRecoveryContent(
                                     fontSize = 10.sp
                                 ),
                                 fontWeight = FontWeight.Bold,
-                                color = amberText.copy(alpha = 0.9f)
+                                color = cyber.onWarningCallout
                             )
                             for (snap in paywalledSnapshots) {
                                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -497,7 +467,7 @@ fun InlineArchiveRecoveryContent(
                                                 fontSize = 10.5.sp
                                             ),
                                             fontWeight = FontWeight.Bold,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            color = cyber.onWarningCallout,
                                             modifier = Modifier.weight(1f)
                                         )
                                         if (snap.archiveUrl.isNotBlank()) {
@@ -508,7 +478,7 @@ fun InlineArchiveRecoveryContent(
                                                     .testTag("inspect_paywalled_snapshot_${snap.provider.name.lowercase()}"),
                                                 shape = RoundedCornerShape(6.dp),
                                                 color = MaterialTheme.colorScheme.surface,
-                                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.35f))
+                                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.65f))
                                             ) {
                                                 Text(
                                                     text = "Open ↗",
@@ -516,7 +486,8 @@ fun InlineArchiveRecoveryContent(
                                                         fontFamily = FontFamily.Monospace,
                                                         fontSize = 10.sp
                                                     ),
-                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                    fontWeight = FontWeight.Bold,
+                                                    color = MaterialTheme.colorScheme.onSurface,
                                                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp)
                                                 )
                                             }
@@ -527,8 +498,8 @@ fun InlineArchiveRecoveryContent(
                                     ArchiveStatusDetailsLink(
                                         label = snap.displayShortStatus,
                                         accentColor = amberText,
-                                        borderColor = amberBorder.copy(alpha = 0.65f),
-                                        backgroundColor = Color(0xFF2B1C06),
+                                        borderColor = amberBorder.copy(alpha = 0.85f),
+                                        backgroundColor = cyber.warningBadgeBg,
                                         onClick = { inspectedCandidate = snap },
                                         testTag = "archive_status_link_${snap.provider.name.lowercase()}"
                                     )
@@ -545,8 +516,8 @@ fun InlineArchiveRecoveryContent(
                             .fillMaxWidth()
                             .testTag("unavailable_archives_footer"),
                         shape = RoundedCornerShape(10.dp),
-                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.25f))
+                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f),
+                        border = BorderStroke(1.2.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.6f))
                     ) {
                         Column(
                             modifier = Modifier.padding(10.dp),
@@ -675,13 +646,14 @@ private fun ArchiveCandidateCard(
     onShareBundle: () -> Unit,
     onOpen: () -> Unit
 ) {
-    val emeraldBorder = Color(0xFF10B981)
-    val emeraldBg = Color(0xFF062E22)
-    val emeraldText = Color(0xFF6EE7B7)
+    val cyber = MaterialTheme.cyberColors
+    val emeraldBorder = cyber.successBorder
+    val emeraldBg = cyber.successBadgeBg
+    val emeraldText = cyber.onSuccessBadge
 
-    val amberBorder = Color(0xFFF59E0B)
-    val amberBg = Color(0xFF2B1C06)
-    val amberText = Color(0xFFFDE68A)
+    val amberBorder = cyber.warningBorder
+    val amberBg = cyber.warningBadgeBg
+    val amberText = cyber.onWarningBadge
 
     val (badgeLabel, badgeBg, badgeBorder, badgeText) = when (candidate.validationStatus) {
         ArchiveValidationStatus.VERIFIED_FULL_ARTICLE ->
@@ -693,7 +665,7 @@ private fun ArchiveCandidateCard(
                 "[ ◐ ${candidate.displayShortStatus} ]",
                 MaterialTheme.colorScheme.primaryContainer,
                 MaterialTheme.colorScheme.primary,
-                MaterialTheme.colorScheme.primary
+                MaterialTheme.colorScheme.onPrimaryContainer
             )
         ArchiveValidationStatus.UNVALIDATED_CAPTCHA_OR_LOOKUP ->
             Quad("[ ◇ ${candidate.displayShortStatus} ]", amberBg, amberBorder, amberText)
@@ -714,9 +686,9 @@ private fun ArchiveCandidateCard(
     }
 
     val cardBorder = if (candidate.validationStatus == ArchiveValidationStatus.VERIFIED_FULL_ARTICLE) {
-        emeraldBorder.copy(alpha = 0.65f)
+        emeraldBorder.copy(alpha = 0.9f)
     } else {
-        MaterialTheme.colorScheme.outline.copy(alpha = 0.4f)
+        MaterialTheme.colorScheme.outline.copy(alpha = 0.7f)
     }
 
     Surface(
@@ -724,8 +696,8 @@ private fun ArchiveCandidateCard(
             .fillMaxWidth()
             .testTag("archive_candidate_${candidate.provider.name.lowercase()}"),
         shape = RoundedCornerShape(12.dp),
-        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
-        border = BorderStroke(1.dp, cardBorder)
+        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f),
+        border = BorderStroke(1.4.dp, cardBorder)
     ) {
         Column(
             modifier = Modifier
@@ -743,7 +715,8 @@ private fun ArchiveCandidateCard(
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Surface(
                             shape = RoundedCornerShape(4.dp),
-                            color = MaterialTheme.colorScheme.primaryContainer
+                            color = MaterialTheme.colorScheme.primaryContainer,
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.55f))
                         ) {
                             Text(
                                 text = "#${candidate.provider.trustRank} TRUST",
@@ -752,7 +725,7 @@ private fun ArchiveCandidateCard(
                                     fontSize = 9.sp
                                 ),
                                 fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.primary,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer,
                                 modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp)
                             )
                         }

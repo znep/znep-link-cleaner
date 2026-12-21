@@ -32,7 +32,6 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -62,6 +61,7 @@ import com.example.model.SyndicatedReprintCandidate
 import com.example.model.SyndicatedSourceReport
 import com.example.model.SyndicatedSourceScanStatus
 import com.example.model.WebSearchHandoffLink
+import com.example.ui.theme.cyberColors
 
 /**
  * Inline Syndicated Free Reprints subsection embedded inside the unified Paywall & Archive
@@ -108,12 +108,13 @@ fun InlineSyndicatedRecoverySection(
     var inspectedCandidate by remember { mutableStateOf<SyndicatedReprintCandidate?>(null) }
     var showRejectedDialog by remember { mutableStateOf(false) }
 
-    val emeraldAccent = Color(0xFF10B981)
-    val emeraldBg = Color(0xFF062E22)
-    val emeraldText = Color(0xFF6EE7B7)
-    val amberAccent = Color(0xFFF59E0B)
-    val amberBg = Color(0xFF2B1C06)
-    val amberText = Color(0xFFFDE68A)
+    val cyber = MaterialTheme.cyberColors
+    val emeraldAccent = cyber.successBorder
+    val emeraldBg = cyber.successBadgeBg
+    val emeraldText = cyber.onSuccessBadge
+    val amberAccent = cyber.warningBorder
+    val amberBg = cyber.warningBadgeBg
+    val amberText = cyber.onWarningBadge
 
     inspectedReport?.let { report ->
         SyndicatedSourceDiagnosticDialog(
@@ -143,69 +144,20 @@ fun InlineSyndicatedRecoverySection(
             .testTag("syndicated_recovery_section"),
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        // Section Header + Re-check action
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.weight(1f)
-            ) {
-                Icon(
-                    imageVector = Icons.Default.Newspaper,
-                    contentDescription = "Syndicated free reprints",
-                    tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(14.dp)
-                )
-                Spacer(modifier = Modifier.width(6.dp))
-                Text(
-                    text = if (isSearching) {
-                        "SYNDICATED REPRINTS · VERIFYING..."
-                    } else {
-                        "SYNDICATED FREE REPRINTS · STRICT MATCH"
-                    },
-                    style = MaterialTheme.typography.labelSmall.copy(
-                        fontFamily = FontFamily.Monospace,
-                        fontSize = 9.5.sp
-                    ),
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.primary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-
-            if (!isSearching) {
-                Row(
-                    modifier = Modifier
-                        .minimumInteractiveComponentSize()
-                        .clip(RoundedCornerShape(6.dp))
-                        .clickable { onRecheckSyndicated() }
-                        .padding(horizontal = 6.dp, vertical = 4.dp)
-                        .testTag("recheck_syndicated_button"),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Refresh,
-                        contentDescription = "Re-check syndicated reprints",
-                        tint = MaterialTheme.colorScheme.secondary,
-                        modifier = Modifier.size(14.dp)
-                    )
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Text(
-                        text = "RE-CHECK",
-                        style = MaterialTheme.typography.labelSmall.copy(
-                            fontFamily = FontFamily.Monospace,
-                            fontSize = 10.sp
-                        ),
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.secondary
-                    )
-                }
-            }
-        }
+        // High-contrast Cyberpunk HUD Section Header + Re-check action
+        CyberSectionHeader(
+            title = if (isSearching) {
+                "SYNDICATED REPRINTS · VERIFYING..."
+            } else {
+                "SYNDICATED FREE REPRINTS · STRICT MATCH"
+            },
+            icon = Icons.Default.Newspaper,
+            accentColor = MaterialTheme.colorScheme.primary,
+            actionLabel = if (!isSearching) "RE-CHECK" else null,
+            actionIcon = if (!isSearching) Icons.Default.Refresh else null,
+            actionTestTag = "recheck_syndicated_button",
+            onActionClick = if (!isSearching) onRecheckSyndicated else null
+        )
 
         // Verified Syndicated Reprint Cards
         for (candidate in candidates) {
@@ -215,6 +167,8 @@ fun InlineSyndicatedRecoverySection(
                 emeraldAccent = emeraldAccent,
                 emeraldBg = emeraldBg,
                 emeraldText = emeraldText,
+                successButtonBg = cyber.successButtonBg,
+                onSuccessButton = cyber.onSuccessButton,
                 onInspectStatus = { inspectedCandidate = candidate },
                 onCopyLink = { onCopyReprintLink(candidate) },
                 onCopyBundle = { onCopyReprintBundle(candidate) },
@@ -230,8 +184,8 @@ fun InlineSyndicatedRecoverySection(
                     .fillMaxWidth()
                     .testTag("no_syndicated_reprints_banner"),
                 shape = RoundedCornerShape(10.dp),
-                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.3f))
+                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f),
+                border = BorderStroke(1.2.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.65f))
             ) {
                 Column(
                     modifier = Modifier.padding(10.dp),
@@ -294,7 +248,7 @@ fun InlineSyndicatedRecoverySection(
                         SyndicatedSourceScanStatus.ERROR -> Triple(amberBg, amberAccent.copy(alpha = 0.7f), amberText)
                         else -> Triple(
                             MaterialTheme.colorScheme.surfaceVariant,
-                            MaterialTheme.colorScheme.outline.copy(alpha = 0.4f),
+                            MaterialTheme.colorScheme.outline.copy(alpha = 0.7f),
                             MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
@@ -380,6 +334,8 @@ private fun SyndicatedReprintCard(
     emeraldAccent: Color,
     emeraldBg: Color,
     emeraldText: Color,
+    successButtonBg: Color,
+    onSuccessButton: Color,
     onInspectStatus: () -> Unit,
     onCopyLink: () -> Unit,
     onCopyBundle: () -> Unit,
@@ -391,8 +347,8 @@ private fun SyndicatedReprintCard(
             .fillMaxWidth()
             .testTag("syndicated_candidate_card_${candidate.domain}"),
         shape = RoundedCornerShape(12.dp),
-        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
-        border = BorderStroke(1.2.dp, emeraldAccent.copy(alpha = 0.8f))
+        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f),
+        border = BorderStroke(1.5.dp, emeraldAccent.copy(alpha = 0.9f))
     ) {
         Column(
             modifier = Modifier.padding(10.dp),
@@ -465,8 +421,8 @@ private fun SyndicatedReprintCard(
                     for (proof in candidate.matchProofs) {
                         Surface(
                             shape = RoundedCornerShape(6.dp),
-                            color = emeraldBg.copy(alpha = 0.7f),
-                            border = BorderStroke(1.dp, emeraldAccent.copy(alpha = 0.45f))
+                            color = emeraldBg,
+                            border = BorderStroke(1.dp, emeraldAccent.copy(alpha = 0.65f))
                         ) {
                             Text(
                                 text = proof,
@@ -508,8 +464,8 @@ private fun SyndicatedReprintCard(
                     shape = RoundedCornerShape(10.dp),
                     contentPadding = PaddingValues(horizontal = 8.dp),
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = emeraldAccent,
-                        contentColor = Color.Black
+                        containerColor = successButtonBg,
+                        contentColor = onSuccessButton
                     )
                 ) {
                     Icon(
@@ -594,7 +550,7 @@ private fun SyndicatedWebSearchChip(
             .testTag("web_syndicate_search_${link.engineName.lowercase()}"),
         shape = RoundedCornerShape(8.dp),
         color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.45f))
+        border = BorderStroke(1.2.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.65f))
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
@@ -664,7 +620,7 @@ private fun SyndicatedSourceDiagnosticDialog(
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 if (report.traceEntries.isNotEmpty()) {
-                    HorizontalDivider()
+                    CyberCompactDivider()
                     Text(
                         text = "HTTP Trace (${report.traceEntries.size} requests):",
                         style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
@@ -760,13 +716,15 @@ private fun SyndicatedRejectedDialog(
     rejectedCandidates: List<SyndicatedRejectedCandidate>,
     onDismiss: () -> Unit
 ) {
+    val cyber = MaterialTheme.cyberColors
     AlertDialog(
         onDismissRequest = onDismiss,
         title = {
             Text(
                 text = "Filtered Candidates (${rejectedCandidates.size})",
                 style = MaterialTheme.typography.titleMedium.copy(fontFamily = FontFamily.Monospace),
-                fontWeight = FontWeight.Bold
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onSurface
             )
         },
         text = {
@@ -780,7 +738,10 @@ private fun SyndicatedRejectedDialog(
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 for (rej in rejectedCandidates) {
-                    HorizontalDivider()
+                    CyberCompactDivider(
+                        accentColor = cyber.cyberRailPrimary,
+                        secondaryColor = cyber.warningBorder
+                    )
                     Text(
                         text = "${rej.outletName} (${rej.domain}) · ${rej.headlineSimilarityPercent}% match",
                         style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
@@ -794,17 +755,26 @@ private fun SyndicatedRejectedDialog(
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
-                    Text(
-                        text = "Reason: ${rej.rejectionReason}",
-                        style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
-                        color = Color(0xFFFDE68A)
-                    )
+                    Surface(
+                        shape = RoundedCornerShape(6.dp),
+                        color = cyber.warningCalloutBg,
+                        border = BorderStroke(1.dp, cyber.warningBorder.copy(alpha = 0.8f)),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(
+                            text = "Reason: ${rej.rejectionReason}",
+                            style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
+                            fontWeight = FontWeight.SemiBold,
+                            color = cyber.onWarningCallout,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp)
+                        )
+                    }
                 }
             }
         },
         confirmButton = {
             TextButton(onClick = onDismiss) {
-                Text("Close")
+                Text("Close", fontWeight = FontWeight.Bold)
             }
         }
     )

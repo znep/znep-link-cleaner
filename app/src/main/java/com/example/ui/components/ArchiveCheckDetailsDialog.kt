@@ -25,7 +25,6 @@ import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Terminal
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -47,6 +46,7 @@ import com.example.cleaner.NetworkTraceRecorder
 import com.example.cleaner.UrlSecurityValidator
 import com.example.model.ArchiveCandidate
 import com.example.model.ArchiveValidationStatus
+import com.example.ui.theme.cyberColors
 
 /**
  * Interactive debugging modal showing the full Stage 1 & Stage 2 check details and per-request
@@ -63,12 +63,13 @@ fun ArchiveCheckDetailsDialog(
 ) {
     val details = candidate.checkDetails
 
-    val emeraldBorder = Color(0xFF10B981)
-    val emeraldBg = Color(0xFF062E22)
-    val emeraldText = Color(0xFF6EE7B7)
-    val amberBorder = Color(0xFFF59E0B)
-    val amberBg = Color(0xFF2B1C06)
-    val amberText = Color(0xFFFDE68A)
+    val cyber = MaterialTheme.cyberColors
+    val emeraldBorder = cyber.successBorder
+    val emeraldBg = cyber.successBadgeBg
+    val emeraldText = cyber.onSuccessBadge
+    val amberBorder = cyber.warningBorder
+    val amberBg = cyber.warningBadgeBg
+    val amberText = cyber.onWarningBadge
 
     val (statusBg, statusBorder, statusText) = when (candidate.validationStatus) {
         ArchiveValidationStatus.VERIFIED_FULL_ARTICLE -> Triple(emeraldBg, emeraldBorder, emeraldText)
@@ -77,7 +78,7 @@ fun ArchiveCheckDetailsDialog(
         ArchiveValidationStatus.SNAPSHOT_UNVERIFIED -> Triple(
             MaterialTheme.colorScheme.primaryContainer,
             MaterialTheme.colorScheme.primary,
-            MaterialTheme.colorScheme.primary
+            MaterialTheme.colorScheme.onPrimaryContainer
         )
         else -> Triple(
             MaterialTheme.colorScheme.surfaceVariant,
@@ -95,10 +96,16 @@ fun ArchiveCheckDetailsDialog(
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp, vertical = 24.dp)
                 .widthIn(max = 560.dp)
+                .cyberCornerBrackets(
+                    color = MaterialTheme.colorScheme.primary,
+                    cornerLength = 10.dp,
+                    strokeWidth = 2.dp,
+                    inset = 4.dp
+                )
                 .testTag("archive_check_details_dialog"),
             shape = RoundedCornerShape(18.dp),
             color = MaterialTheme.colorScheme.surface,
-            border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.55f)),
+            border = BorderStroke(1.6.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.75f)),
             tonalElevation = 8.dp
         ) {
             Column(
@@ -178,7 +185,10 @@ fun ArchiveCheckDetailsDialog(
                 }
 
                 Spacer(modifier = Modifier.height(10.dp))
-                HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.25f))
+                CyberCompactDivider(
+                    accentColor = cyber.cyberRailPrimary,
+                    secondaryColor = cyber.cyberRailSecondary
+                )
                 Spacer(modifier = Modifier.height(10.dp))
 
                 // Scrollable Body
@@ -307,7 +317,10 @@ fun ArchiveCheckDetailsDialog(
                 }
 
                 Spacer(modifier = Modifier.height(12.dp))
-                HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.25f))
+                CyberCompactDivider(
+                    accentColor = cyber.cyberRailPrimary,
+                    secondaryColor = cyber.cyberRailSecondary
+                )
                 Spacer(modifier = Modifier.height(10.dp))
 
                 // Action Row
@@ -407,8 +420,8 @@ private fun DetailBlock(
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(10.dp),
-        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.25f))
+        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f),
+        border = BorderStroke(1.2.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.55f))
     ) {
         Column(modifier = Modifier.padding(10.dp)) {
             Text(

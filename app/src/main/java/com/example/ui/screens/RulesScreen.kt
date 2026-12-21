@@ -158,10 +158,10 @@ fun RulesScreen(
             // Vibe-Coded Proof of Concept Banner
             Surface(
                 shape = RoundedCornerShape(16.dp),
-                color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.65f),
-                border = androidx.compose.foundation.BorderStroke(
-                    1.dp,
-                    MaterialTheme.colorScheme.secondary.copy(alpha = 0.4f)
+                color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.85f),
+                border = BorderStroke(
+                    1.2.dp,
+                    MaterialTheme.colorScheme.secondary.copy(alpha = 0.7f)
                 ),
                 modifier = Modifier.fillMaxWidth()
             ) {
@@ -170,7 +170,7 @@ fun RulesScreen(
                         text = "[ VIBE-CODED PROOF OF CONCEPT ]",
                         style = MaterialTheme.typography.labelMedium.copy(fontFamily = FontFamily.Monospace),
                         fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.primary
+                        color = MaterialTheme.colorScheme.onSecondaryContainer
                     )
                     Spacer(modifier = Modifier.height(4.dp))
                     Text(
@@ -304,7 +304,7 @@ fun RulesScreen(
                         Icon(
                             imageVector = if (expandedBlueskyCredentials) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
                             contentDescription = "Toggle Bluesky credentials",
-                            tint = MaterialTheme.colorScheme.outline
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
 
@@ -489,7 +489,7 @@ fun RulesScreen(
                         Icon(
                             imageVector = if (expandedRedditProfile) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
                             contentDescription = "Toggle Reddit isolated profile settings",
-                            tint = MaterialTheme.colorScheme.outline
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
 
@@ -671,7 +671,7 @@ fun RulesScreen(
                         Icon(
                             imageVector = if (expandedShorteners) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
                             contentDescription = "Toggle Shorteners",
-                            tint = MaterialTheme.colorScheme.outline
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
 
@@ -692,9 +692,9 @@ fun RulesScreen(
                                     Surface(
                                         shape = RoundedCornerShape(8.dp),
                                         color = MaterialTheme.colorScheme.surfaceVariant,
-                                        border = androidx.compose.foundation.BorderStroke(
+                                        border = BorderStroke(
                                             1.dp,
-                                            MaterialTheme.colorScheme.outline.copy(alpha = 0.2f)
+                                            MaterialTheme.colorScheme.outline.copy(alpha = 0.55f)
                                         )
                                     ) {
                                         Text(
@@ -747,7 +747,7 @@ fun RulesScreen(
                         Icon(
                             imageVector = if (expandedFacebookDetails) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
                             contentDescription = "Toggle Facebook Architecture Details",
-                            tint = MaterialTheme.colorScheme.outline
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
 
@@ -820,7 +820,7 @@ fun RulesScreen(
                         Icon(
                             imageVector = if (expandedShareTips) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
                             contentDescription = "Toggle Share Sheet Prominence Tips",
-                            tint = MaterialTheme.colorScheme.outline
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
 
@@ -858,7 +858,7 @@ fun RulesScreen(
                                 onClick = onPracticeShare,
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .height(44.dp)
+                                    .height(48.dp)
                                     .testTag("practice_share_sheet_button"),
                                 shape = RoundedCornerShape(10.dp),
                                 colors = ButtonDefaults.buttonColors(
@@ -919,7 +919,7 @@ fun RulesScreen(
                         Icon(
                             imageVector = if (expandedParams) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
                             contentDescription = "Toggle Technical Parameter Database",
-                            tint = MaterialTheme.colorScheme.outline
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
 
@@ -943,7 +943,7 @@ fun RulesScreen(
                                     Icon(
                                         imageVector = Icons.Default.Search,
                                         contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.outline,
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                         modifier = Modifier.size(18.dp)
                                     )
                                 },
@@ -1044,7 +1044,7 @@ fun RulesScreen(
                         Icon(
                             imageVector = if (expandedReleaseHistory) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
                             contentDescription = "Toggle Full Release Notes",
-                            tint = MaterialTheme.colorScheme.outline
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
 
@@ -1122,7 +1122,7 @@ fun RulesScreen(
                         Icon(
                             imageVector = if (expandedNetworkTrace) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
                             contentDescription = "Toggle Diagnostics & Network Trace",
-                            tint = MaterialTheme.colorScheme.outline
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
 
@@ -1235,10 +1235,10 @@ fun RulesScreen(
 
                             Surface(
                                 shape = RoundedCornerShape(12.dp),
-                                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
+                                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f),
                                 border = BorderStroke(
                                     1.dp,
-                                    MaterialTheme.colorScheme.outline.copy(alpha = 0.25f)
+                                    MaterialTheme.colorScheme.outline.copy(alpha = 0.55f)
                                 ),
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -1315,7 +1315,7 @@ fun RulesScreen(
                     Text(
                         text = "Release Date: ${ReleaseHistory.RELEASES.first().releaseDate} • Vibe-Coded Proof of Concept",
                         style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.outline
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     Spacer(modifier = Modifier.height(2.dp))
                     Text(
@@ -1328,9 +1328,9 @@ fun RulesScreen(
                         onClick = { uriHandler.openUri(ReleaseHistory.WEB_PORTAL_URL) },
                         shape = RoundedCornerShape(8.dp),
                         color = MaterialTheme.colorScheme.surface,
-                        border = androidx.compose.foundation.BorderStroke(
-                            1.dp,
-                            MaterialTheme.colorScheme.outline.copy(alpha = 0.3f)
+                        border = BorderStroke(
+                            1.2.dp,
+                            MaterialTheme.colorScheme.outline.copy(alpha = 0.6f)
                         ),
                         modifier = Modifier.fillMaxWidth().testTag("official_web_portal_button")
                     ) {
@@ -1353,9 +1353,9 @@ fun RulesScreen(
                         onClick = { uriHandler.openUri(ReleaseHistory.GITHUB_REPO_URL) },
                         shape = RoundedCornerShape(8.dp),
                         color = MaterialTheme.colorScheme.surface,
-                        border = androidx.compose.foundation.BorderStroke(
-                            1.dp,
-                            MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)
+                        border = BorderStroke(
+                            1.2.dp,
+                            MaterialTheme.colorScheme.primary.copy(alpha = 0.7f)
                         ),
                         modifier = Modifier.fillMaxWidth().testTag("public_github_repo_button")
                     ) {
@@ -1391,10 +1391,10 @@ private fun TechnicalParamItem(
 ) {
     Surface(
         shape = RoundedCornerShape(12.dp),
-        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
-        border = androidx.compose.foundation.BorderStroke(
+        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f),
+        border = BorderStroke(
             1.dp,
-            MaterialTheme.colorScheme.outline.copy(alpha = 0.15f)
+            MaterialTheme.colorScheme.outline.copy(alpha = 0.5f)
         )
     ) {
         Column(modifier = Modifier.padding(10.dp)) {
@@ -1474,8 +1474,8 @@ private fun SettingToggleRow(
 private fun FacebookTechPoint(title: String, description: String) {
     Surface(
         shape = RoundedCornerShape(10.dp),
-        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
-        border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.2f))
+        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.5f))
     ) {
         Column(modifier = Modifier.padding(12.dp)) {
             Text(
@@ -1499,8 +1499,8 @@ private fun FacebookTechPoint(title: String, description: String) {
 private fun ReleaseNoteItem(note: ReleaseNote) {
     Surface(
         shape = RoundedCornerShape(12.dp),
-        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
-        border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.25f)),
+        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f),
+        border = BorderStroke(1.2.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.55f)),
         modifier = Modifier.fillMaxWidth()
     ) {
         Column(modifier = Modifier.padding(14.dp)) {
@@ -1538,9 +1538,9 @@ private fun ReleaseNoteItem(note: ReleaseNote) {
             Surface(
                 shape = RoundedCornerShape(8.dp),
                 color = MaterialTheme.colorScheme.surface,
-                border = androidx.compose.foundation.BorderStroke(
-                    1.dp,
-                    MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)
+                border = BorderStroke(
+                    1.2.dp,
+                    MaterialTheme.colorScheme.primary.copy(alpha = 0.6f)
                 ),
                 modifier = Modifier.fillMaxWidth()
             ) {

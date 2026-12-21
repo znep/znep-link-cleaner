@@ -113,7 +113,7 @@ fun LicenseNoticeCard(
                 Icon(
                     imageVector = if (expanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
                     contentDescription = if (expanded) "Collapse license notice" else "Expand license notice",
-                    tint = MaterialTheme.colorScheme.outline
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
 
@@ -160,10 +160,10 @@ fun LicenseNoticeCard(
 
                     Surface(
                         shape = RoundedCornerShape(12.dp),
-                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
+                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f),
                         border = BorderStroke(
-                            1.dp,
-                            MaterialTheme.colorScheme.outline.copy(alpha = 0.25f)
+                            1.2.dp,
+                            MaterialTheme.colorScheme.outline.copy(alpha = 0.55f)
                         ),
                         modifier = Modifier
                             .fillMaxWidth()
@@ -268,16 +268,16 @@ private fun NoticeCalloutBox(
     Surface(
         shape = RoundedCornerShape(10.dp),
         color = if (accentPrimary) {
-            MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)
+            MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f)
         } else {
-            MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.4f)
+            MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.75f)
         },
         border = BorderStroke(
-            1.dp,
+            1.2.dp,
             if (accentPrimary) {
-                MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)
+                MaterialTheme.colorScheme.primary.copy(alpha = 0.6f)
             } else {
-                MaterialTheme.colorScheme.secondary.copy(alpha = 0.35f)
+                MaterialTheme.colorScheme.secondary.copy(alpha = 0.65f)
             }
         ),
         modifier = Modifier.fillMaxWidth()
@@ -287,7 +287,7 @@ private fun NoticeCalloutBox(
                 text = title,
                 style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
                 fontWeight = FontWeight.Bold,
-                color = if (accentPrimary) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.secondary
+                color = if (accentPrimary) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSecondaryContainer
             )
             Spacer(modifier = Modifier.height(4.dp))
             Text(
