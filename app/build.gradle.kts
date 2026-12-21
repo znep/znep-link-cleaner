@@ -25,8 +25,8 @@ android {
     applicationId = "com.znep.linkcleaner"
     minSdk = 24
     targetSdk = 36
-    versionCode = 33
-    versionName = "33.0"
+    versionCode = 34
+    versionName = "34.0"
 
     // Use a deterministic build stamp so BuildConfig stays cacheable across release bundle builds
     buildConfigField("String", "BUILD_TIME", "\"2026-12-21 UTC\"")
@@ -144,6 +144,7 @@ dependencies {
   // implementation(libs.androidx.navigation.compose)
   implementation(libs.androidx.room.ktx)
   implementation(libs.androidx.room.runtime)
+  implementation(libs.androidx.webkit)
   // implementation(libs.coil.compose)
   // implementation(libs.converter.moshi)
   // implementation(libs.firebase.ai)

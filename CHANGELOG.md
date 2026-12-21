@@ -1,9 +1,20 @@
 # Changelog — ZnepLinkCleaner (`com.znep.linkcleaner`)
 
 > **VIBE-CODED PROOF OF CONCEPT • MIT-0 LICENSE**
-> Every release of **ZnepLinkCleaner** ([https://linkcleaner.znep.com](https://linkcleaner.znep.com) | Public GitHub: **[https://github.com/znep/znep-link-cleaner](https://github.com/znep/znep-link-cleaner)** | License: **[MIT-0](LICENSE)** & **[Brand/AI Notice](NOTICE)**) is built iteratively via natural-language prompts. This changelog records every functional release (`v1.0.0` through `v33.0`), the exact user prompt that modified the application, and the resulting engineering changes.
+> Every release of **ZnepLinkCleaner** ([https://linkcleaner.znep.com](https://linkcleaner.znep.com) | Public GitHub: **[https://github.com/znep/znep-link-cleaner](https://github.com/znep/znep-link-cleaner)** | License: **[MIT-0](LICENSE)** & **[Brand/AI Notice](NOTICE)**) is built iteratively via natural-language prompts. This changelog records every functional release (`v1.0.0` through `v34.0`), the exact user prompt that modified the application, and the resulting engineering changes.
 
 ---
+
+## [v34.0] — Build 34 (December 21, 2026)
+### Isolated Reddit WebView Multi-Profile Login (`WebViewFeature.MULTI_PROFILE`), Authenticated Headless JSON Gift-Link Discovery & One-Tap Reddit Web Handoff
+- **Triggering User Prompt**:
+  > *"Reddit looks ups always fail with a 403.  Can this be fixed, without or with authentication, or should reddit be removed? / Can it use a web view or something if I'm logged into the browser? / Use WebViewFeature.MULTI_PROFILE and let me login inside that profile to maintain isolation."*
+- **Highlights**:
+  - Added Jetpack WebKit (`androidx.webkit:webkit:1.18.0`) and built `RedditIsolatedProfileManager` backed by `WebViewFeature.MULTI_PROFILE` & `ProfileStore` using a dedicated named profile (`reddit_gift_session`) strictly isolated from the cookie-free default WebView profile used by `FacebookWebViewExpander`.
+  - Added an interactive in-app `RedditIsolatedLoginDialog` bound exclusively to `reddit_gift_session` with strict HTTPS Reddit domain allowlisting, file/content access disabled, SPA/redirect login detection, and automatic `/api/me.json` verification.
+  - Upgraded `GiftLinkDiscoveryEngine.searchReddit` to execute `search.json` and up to 3 matching thread comment `.json` fetches inside a tightly sandboxed headless WebView bound to `reddit_gift_session` (using Chromium's native TLS stack and `WebViewCompat.addWebMessageListener` while blocking all non-Reddit subresources and never logging cookies).
+  - Eliminated doomed anonymous `403` Reddit requests when signed out (reporting `SIGN IN · PROFILE` with a one-tap inline sign-in prompt and automatic re-scan after login) and added a collapsible **Reddit Isolated Profile (Optional)** card in Protection with Sign In, Verify, and one-tap **Sign Out & Wipe Profile** controls.
+  - Added a zero-key **Reddit Web** search handoff chip (`reddit.com/search/?q=...&sort=new`) alongside Bluesky Web, Google Gift Search, and DuckDuckGo.
 
 ## [v33.0] — Build 33 (December 21, 2026)
 ### Tiered Structured Bluesky Gift-Link Discovery (URL/Domain Index), Thread Reply & Quoted-Facet Inspection, and Relevance-Ranked Shortener Hardening

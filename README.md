@@ -1,4 +1,4 @@
-# ZnepLinkCleaner (`com.znep.linkcleaner`) — v33.0 (Build 33)
+# ZnepLinkCleaner (`com.znep.linkcleaner`) — v34.0 (Build 34)
 
 > **[ VIBE-CODED PROOF OF CONCEPT ]**
 > **ZnepLinkCleaner** is a 100% vibe-coded proof of concept Android application and web portal ([https://linkcleaner.znep.com](https://linkcleaner.znep.com)) with public source & prompt-tracked Git history at **[https://github.com/znep/znep-link-cleaner](https://github.com/znep/znep-link-cleaner)**. Built iteratively through natural-language prompts in Google AI Studio, every prompt that modified the application and its corresponding changes are permanently recorded in each separate Git commit message, this `README.md`, `CHANGELOG.md`, `ReleaseNotes.kt`, the in-app **Protection / Rules** tab, and on the public web portal (`index.html` & `repo.html`).
@@ -14,14 +14,25 @@
 ---
 
 ## Standing Maintenance Rules (Mandatory)
-1. **Always Include Full Release History & Prompts**: Every modification to the app must add a new version entry to `ReleaseNotes.kt`, `README.md`, `CHANGELOG.md`, `download_portal/index.html`, and `download_portal/repo.html`, including the exact `userPrompt` that triggered the change, while preserving all prior releases (`v1.0.0` – `v33.0`+).
+1. **Always Include Full Release History & Prompts**: Every modification to the app must add a new version entry to `ReleaseNotes.kt`, `README.md`, `CHANGELOG.md`, `download_portal/index.html`, and `download_portal/repo.html`, including the exact `userPrompt` that triggered the change, while preserving all prior releases (`v1.0.0` – `v34.0`+).
 2. **Preserve Vibe-Coded Proof of Concept Messaging**: Maintain clear messaging in the app, GitHub repository, and web portal that this project is a vibe-coded proof of concept.
 3. **Host Public Web Portal on GitHub Pages (Zero-Token GitHub Actions)**: Serve `https://linkcleaner.znep.com` directly via GitHub Pages and GitHub Releases automated by `.github/workflows/release-and-pages.yml` (no local container web server or container PAT), with the portal APK download linking directly to `ZnepLinkCleaner-v<version>.apk`.
 4. **Public GitHub Repo (`https://github.com/znep/znep-link-cleaner`) & Automated Prompt-Tracked Releases**: Pushing `main` triggers GitHub Actions to auto-extract the latest `User Prompt:` and `Changes:` from `ReleaseNotes.kt`, create the annotated `v<version>` tag, compile and upload `ZnepLinkCleaner-v<version>.apk`, `ZnepLinkCleaner.bundle`, `ZnepLinkCleaner-git.zip`, and `ZnepLinkCleaner-v<version>-source.zip` to GitHub Releases, refresh `git_commits.json`, and deploy `https://linkcleaner.znep.com`.
 
 ---
 
-## Complete Release Notes & Vibe-Coding Prompt History (`v1.0.0` – `v33.0`)
+## Complete Release Notes & Vibe-Coding Prompt History (`v1.0.0` – `v34.0`)
+
+### `v34.0` (Build 34) — December 21, 2026
+**Isolated Reddit WebView Multi-Profile Login (`WebViewFeature.MULTI_PROFILE`), Authenticated Headless JSON Gift-Link Discovery & One-Tap Reddit Web Handoff**
+- **User Prompt**:
+  > *"Reddit looks ups always fail with a 403.  Can this be fixed, without or with authentication, or should reddit be removed? / Can it use a web view or something if I'm logged into the browser? / Use WebViewFeature.MULTI_PROFILE and let me login inside that profile to maintain isolation."*
+- **Changes**:
+  - Added Jetpack WebKit (`androidx.webkit:webkit:1.18.0`) and built `RedditIsolatedProfileManager` backed by `WebViewFeature.MULTI_PROFILE` & `ProfileStore` using a dedicated named profile (`reddit_gift_session`) strictly isolated from the cookie-free default WebView profile used by `FacebookWebViewExpander`.
+  - Added an interactive in-app `RedditIsolatedLoginDialog` bound exclusively to `reddit_gift_session` with strict HTTPS Reddit domain allowlisting, file/content access disabled, SPA/redirect login detection, and automatic `/api/me.json` verification.
+  - Upgraded `GiftLinkDiscoveryEngine.searchReddit` to execute `search.json` and up to 3 matching thread comment `.json` fetches inside a tightly sandboxed headless WebView bound to `reddit_gift_session` (using Chromium's native TLS stack and `WebViewCompat.addWebMessageListener` while blocking all non-Reddit subresources and never logging cookies).
+  - Eliminated doomed anonymous `403` Reddit requests when signed out (reporting `SIGN IN · PROFILE` with a one-tap inline sign-in prompt and automatic re-scan after login) and added a collapsible **Reddit Isolated Profile (Optional)** card in Protection with Sign In, Verify, and one-tap **Sign Out & Wipe Profile** controls.
+  - Added a zero-key **Reddit Web** search handoff chip (`reddit.com/search/?q=...&sort=new`) alongside Bluesky Web, Google Gift Search, and DuckDuckGo.
 
 ### `v33.0` (Build 33) — December 21, 2026
 **Tiered Structured Bluesky Gift-Link Discovery (URL/Domain Index), Thread Reply & Quoted-Facet Inspection, and Relevance-Ranked Shortener Hardening**

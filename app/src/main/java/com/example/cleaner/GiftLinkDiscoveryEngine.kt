@@ -1,5 +1,6 @@
 package com.example.cleaner
 
+import com.example.data.RedditAuthenticatedClient
 import com.example.model.ArchiveValidationStatus
 import com.example.model.GiftLinkCandidate
 import com.example.model.GiftPublisherProfile
@@ -49,9 +50,6 @@ object GiftLinkDiscoveryEngine {
 
     private const val BROWSER_USER_AGENT =
         "Mozilla/5.0 (Linux; Android 14; Mobile) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Mobile Safari/537.36"
-
-    private const val REDDIT_USER_AGENT =
-        "android:com.znep.linkcleaner:v33.0 (gift-link-discovery)"
 
     private val URL_EXTRACT_REGEX = Regex(
         """https?://[^\s<>"'\)\]\},;]+""",
@@ -124,6 +122,7 @@ object GiftLinkDiscoveryEngine {
         profile: GiftPublisherProfile,
         detectedTitle: String? = null,
         blueskyJwtProvider: (suspend (forceRefresh: Boolean) -> String?)? = null,
+        redditClient: RedditAuthenticatedClient? = null,
         onSourceReportUpdate: (GiftSourceReport) -> Unit = {},
         onCandidatesUpdate: (List<GiftLinkCandidate>) -> Unit = {}
     ): DiscoveryOutcome = withContext(Dispatchers.IO) {
@@ -150,7 +149,7 @@ object GiftLinkDiscoveryEngine {
                     .also { onSourceReportUpdate(it.first) }
             }
             val redditTask = async {
-                searchReddit(trimmedTarget, profile, detectedTitle)
+                searchReddit(trimmedTarget, profile, detectedTitle, redditClient)
                     .also { onSourceReportUpdate(it.first) }
             }
 
@@ -693,17 +692,37 @@ object GiftLinkDiscoveryEngine {
     }
 
     // ─────────────────────────────────────────────────────────────────────────────
-    // Source 3: Reddit (Public JSON Search + Matching Submission Comments)
+    // Source 3: Reddit (Isolated WebView Multi-Profile Authenticated JSON Search)
     // ─────────────────────────────────────────────────────────────────────────────
 
-    private fun searchReddit(
+    internal suspend fun searchReddit(
         targetUrl: String,
         profile: GiftPublisherProfile,
-        detectedTitle: String?
+        detectedTitle: String?,
+        redditClient: RedditAuthenticatedClient?
     ): Pair<GiftSourceReport, List<GiftLinkCandidate>> {
         val startMs = System.currentTimeMillis()
         val traces = mutableListOf<NetworkTraceEntry>()
         val category = "GIFT:REDDIT"
+
+        // Reddit systematically blocks unauthenticated JSON search with HTTP 403.
+        // Skip the doomed anonymous request and prompt for isolated WebView Multi-Profile sign-in.
+        if (redditClient == null || !redditClient.isSignedIn) {
+            val unsupported = redditClient != null && !redditClient.isMultiProfileSupported
+            return GiftSourceReport(
+                platform = GiftSourcePlatform.REDDIT,
+                status = GiftSourceScanStatus.AUTH_REQUIRED,
+                shortStatusLabel = if (unsupported) "WEBVIEW OLD · WEB" else "SIGN IN · PROFILE",
+                detail = if (unsupported) {
+                    "This device's Android System WebView does not support WebViewFeature.MULTI_PROFILE. Update Android System WebView or use Reddit Web below."
+                } else {
+                    "Reddit blocks unauthenticated JSON search (403). Sign into Reddit in an isolated WebView profile to enable live scans, or use Reddit Web below."
+                },
+                durationMs = System.currentTimeMillis() - startMs,
+                usedAuthenticatedSession = false,
+                traceEntries = emptyList()
+            ) to emptyList()
+        }
 
         val slug = GiftPublisherRegistry.extractSearchSlugOrId(targetUrl)
         val keywords = GiftPublisherRegistry.extractQueryKeywords(targetUrl, detectedTitle, maxWords = 4)
@@ -712,103 +731,170 @@ object GiftLinkDiscoveryEngine {
             keywords.isNotEmpty() -> "${profile.baseDomain} ${keywords.joinToString(" ")}"
             else -> profile.baseDomain
         }
+        val userTag = redditClient.signedInUsername?.let { " (u/$it)" }.orEmpty()
 
         return try {
-            val searchUrl = "https://www.reddit.com/search.json?q=${urlEncode(searchQuery)}&sort=new&limit=12&raw_json=1"
-            val searchResp = fetchJsonOrHtml(
-                url = searchUrl,
-                maxBytes = MAX_API_JSON_BYTES,
-                userAgent = REDDIT_USER_AGENT,
-                traceCategory = category,
-                traces = traces
-            )
+            redditClient.withAuthenticatedSession { fetch ->
+                val searchUrl = "https://www.reddit.com/search.json?q=${urlEncode(searchQuery)}&sort=new&limit=12&raw_json=1"
+                val searchResp = fetch(searchUrl, MAX_API_JSON_BYTES)
+                val searchBytes = searchResp.body.toByteArray(StandardCharsets.UTF_8).size
+                traces.add(
+                    NetworkTraceRecorder.record(
+                        category = category,
+                        method = "GET",
+                        url = searchUrl,
+                        statusCode = searchResp.statusCode.takeIf { it > 0 },
+                        durationMs = searchResp.durationMs,
+                        responseBytes = searchBytes,
+                        contentType = searchResp.contentType,
+                        note = buildList {
+                            add("profile:isolated")
+                            if (searchResp.wasTruncated) add("truncated@${MAX_API_JSON_BYTES / 1024}KB")
+                            searchResp.errorNote?.let { add(it) }
+                        }.joinToString(", ")
+                    )
+                )
 
-            if (searchResp.code == 429 || searchResp.code == 403) {
-                return GiftSourceReport(
-                    platform = GiftSourcePlatform.REDDIT,
-                    status = GiftSourceScanStatus.RATE_LIMITED,
-                    shortStatusLabel = "HTTP ${searchResp.code} · BLOCKED",
-                    detail = "Reddit throttled unauthenticated JSON search (HTTP ${searchResp.code}) — use Google/DDG web search below.",
-                    durationMs = System.currentTimeMillis() - startMs,
-                    httpStatusCode = searchResp.code,
-                    traceEntries = traces.toList()
-                ) to emptyList()
-            }
-
-            if (searchResp.code != 200) {
-                return GiftSourceReport(
-                    platform = GiftSourcePlatform.REDDIT,
-                    status = GiftSourceScanStatus.ERROR,
-                    shortStatusLabel = "HTTP ${searchResp.code} · ERR",
-                    detail = "Reddit search returned HTTP ${searchResp.code}.",
-                    durationMs = System.currentTimeMillis() - startMs,
-                    httpStatusCode = searchResp.code.takeIf { it > 0 },
-                    traceEntries = traces.toList()
-                ) to emptyList()
-            }
-
-            val parsedListing = parseRedditSearchJson(searchResp.body)
-            val allMentions = mutableListOf<RawSocialMention>()
-            allMentions.addAll(parsedListing.mentions)
-
-            // Inspect top comments on up to 3 matching threads (where users share gift links in comments)
-            val relevantThreadPermalinks = parsedListing.threadPermalinks
-                .filter { (_, threadUrl) ->
-                    threadUrl.contains(profile.baseDomain, ignoreCase = true) ||
-                        (slug.length >= 8 && threadUrl.contains(slug, ignoreCase = true))
+                if (searchResp.statusCode == 401 || searchResp.statusCode == 403) {
+                    redditClient.markSessionExpired(
+                        "Reddit rejected the isolated profile session (HTTP ${searchResp.statusCode}). Please sign in again."
+                    )
+                    return@withAuthenticatedSession GiftSourceReport(
+                        platform = GiftSourcePlatform.REDDIT,
+                        status = GiftSourceScanStatus.AUTH_REQUIRED,
+                        shortStatusLabel = "HTTP ${searchResp.statusCode} · RE-LOGIN",
+                        detail = "Reddit rejected the isolated profile session$userTag (HTTP ${searchResp.statusCode}). Sign in again or use Reddit Web below.",
+                        durationMs = System.currentTimeMillis() - startMs,
+                        httpStatusCode = searchResp.statusCode,
+                        usedAuthenticatedSession = true,
+                        traceEntries = traces.toList()
+                    ) to emptyList()
                 }
-                .map { it.first }
-                .take(MAX_REDDIT_THREADS_TO_INSPECT)
 
-            for (permalink in relevantThreadPermalinks) {
-                val commentsUrl = "https://www.reddit.com${permalink.trimEnd('/')}.json?limit=25&depth=2&raw_json=1"
-                val commentsResp = fetchJsonOrHtml(
-                    url = commentsUrl,
-                    maxBytes = MAX_API_JSON_BYTES,
-                    userAgent = REDDIT_USER_AGENT,
+                if (searchResp.statusCode == 429) {
+                    return@withAuthenticatedSession GiftSourceReport(
+                        platform = GiftSourcePlatform.REDDIT,
+                        status = GiftSourceScanStatus.RATE_LIMITED,
+                        shortStatusLabel = "HTTP 429 · RATE LIMIT",
+                        detail = "Reddit temporarily rate-limited the isolated profile$userTag — try again shortly or use Reddit Web below.",
+                        durationMs = System.currentTimeMillis() - startMs,
+                        httpStatusCode = 429,
+                        usedAuthenticatedSession = true,
+                        traceEntries = traces.toList()
+                    ) to emptyList()
+                }
+
+                if (searchResp.statusCode != 200) {
+                    val codeLabel = if (searchResp.statusCode > 0) {
+                        "HTTP ${searchResp.statusCode} · ERR"
+                    } else {
+                        "ERR · ${(searchResp.errorNote ?: "PROFILE").take(10).uppercase()}"
+                    }
+                    return@withAuthenticatedSession GiftSourceReport(
+                        platform = GiftSourcePlatform.REDDIT,
+                        status = GiftSourceScanStatus.ERROR,
+                        shortStatusLabel = codeLabel,
+                        detail = "Reddit isolated profile lookup returned ${if (searchResp.statusCode > 0) "HTTP ${searchResp.statusCode}" else (searchResp.errorNote ?: "an error")} — use Reddit Web below.",
+                        durationMs = System.currentTimeMillis() - startMs,
+                        httpStatusCode = searchResp.statusCode.takeIf { it > 0 },
+                        usedAuthenticatedSession = true,
+                        traceEntries = traces.toList()
+                    ) to emptyList()
+                }
+
+                val parsedListing = parseRedditSearchJson(searchResp.body)
+                val allMentions = mutableListOf<RawSocialMention>()
+                allMentions.addAll(parsedListing.mentions)
+
+                // Inspect top comments on up to 3 matching threads (where users share gift links in comments)
+                val relevantThreadPermalinks = parsedListing.threadPermalinks
+                    .filter { (_, threadUrl) ->
+                        threadUrl.contains(profile.baseDomain, ignoreCase = true) ||
+                            (slug.length >= 8 && threadUrl.contains(slug, ignoreCase = true))
+                    }
+                    .map { it.first }
+                    .distinct()
+                    .take(MAX_REDDIT_THREADS_TO_INSPECT)
+
+                var inspectedThreads = 0
+                for (permalink in relevantThreadPermalinks) {
+                    val commentsUrl = "https://www.reddit.com${permalink.trimEnd('/')}.json?limit=25&depth=2&raw_json=1"
+                    val commentsResp = fetch(commentsUrl, MAX_API_JSON_BYTES)
+                    val commentBytes = commentsResp.body.toByteArray(StandardCharsets.UTF_8).size
+                    traces.add(
+                        NetworkTraceRecorder.record(
+                            category = category,
+                            method = "GET",
+                            url = commentsUrl,
+                            statusCode = commentsResp.statusCode.takeIf { it > 0 },
+                            durationMs = commentsResp.durationMs,
+                            responseBytes = commentBytes,
+                            contentType = commentsResp.contentType,
+                            note = buildList {
+                                add("profile:isolated")
+                                if (commentsResp.wasTruncated) add("truncated@${MAX_API_JSON_BYTES / 1024}KB")
+                                commentsResp.errorNote?.let { add(it) }
+                            }.joinToString(", ")
+                        )
+                    )
+                    if (commentsResp.statusCode == 200) {
+                        inspectedThreads++
+                        allMentions.addAll(parseRedditCommentsJson(commentsResp.body, permalink))
+                    } else if (commentsResp.statusCode == 401 || commentsResp.statusCode == 403) {
+                        break
+                    }
+                }
+
+                val matched = matchMentionsToGiftCandidates(
+                    mentions = allMentions,
+                    targetUrl = targetUrl,
+                    profile = profile,
+                    traces = traces,
                     traceCategory = category,
-                    traces = traces
+                    detectedTitle = detectedTitle
                 )
-                if (commentsResp.code == 200) {
-                    allMentions.addAll(parseRedditCommentsJson(commentsResp.body, permalink))
+                val durationMs = System.currentTimeMillis() - startMs
+                val threadSuffix = if (inspectedThreads > 0) " · ${inspectedThreads}T" else ""
+                val threadDetail = if (inspectedThreads > 0) " across $inspectedThreads thread(s)" else ""
+
+                val report = if (matched.isNotEmpty()) {
+                    GiftSourceReport(
+                        platform = GiftSourcePlatform.REDDIT,
+                        status = GiftSourceScanStatus.FOUND,
+                        shortStatusLabel = "${matched.size} GIFT · ${allMentions.size} ITEMS$threadSuffix",
+                        detail = "Found ${matched.size} gift link(s) across ${allMentions.size} Reddit posts/comments$threadDetail$userTag",
+                        scannedPostsCount = allMentions.size,
+                        matchedGiftCount = matched.size,
+                        inspectedThreadsCount = inspectedThreads,
+                        durationMs = durationMs,
+                        httpStatusCode = 200,
+                        usedAuthenticatedSession = true,
+                        traceEntries = traces.toList()
+                    )
+                } else {
+                    GiftSourceReport(
+                        platform = GiftSourcePlatform.REDDIT,
+                        status = GiftSourceScanStatus.NONE_FOUND,
+                        shortStatusLabel = "0 GIFTS · ${allMentions.size} ITEMS$threadSuffix",
+                        detail = "Scanned ${allMentions.size} Reddit posts/comments$threadDetail$userTag; no gift link matched this article.",
+                        scannedPostsCount = allMentions.size,
+                        inspectedThreadsCount = inspectedThreads,
+                        durationMs = durationMs,
+                        httpStatusCode = 200,
+                        usedAuthenticatedSession = true,
+                        traceEntries = traces.toList()
+                    )
                 }
+                report to matched
             }
-
-            val matched = matchMentionsToGiftCandidates(allMentions, targetUrl, profile, traces, category)
-            val durationMs = System.currentTimeMillis() - startMs
-
-            val report = if (matched.isNotEmpty()) {
-                GiftSourceReport(
-                    platform = GiftSourcePlatform.REDDIT,
-                    status = GiftSourceScanStatus.FOUND,
-                    shortStatusLabel = "${matched.size} GIFT · ${allMentions.size} ITEMS",
-                    detail = "Found ${matched.size} gift link(s) across ${allMentions.size} Reddit posts/comments",
-                    scannedPostsCount = allMentions.size,
-                    matchedGiftCount = matched.size,
-                    durationMs = durationMs,
-                    httpStatusCode = 200,
-                    traceEntries = traces.toList()
-                )
-            } else {
-                GiftSourceReport(
-                    platform = GiftSourcePlatform.REDDIT,
-                    status = GiftSourceScanStatus.NONE_FOUND,
-                    shortStatusLabel = "0 GIFTS · ${allMentions.size} ITEMS",
-                    detail = "Scanned ${allMentions.size} Reddit posts/comments; no gift link matched this article.",
-                    scannedPostsCount = allMentions.size,
-                    durationMs = durationMs,
-                    httpStatusCode = 200,
-                    traceEntries = traces.toList()
-                )
-            }
-            report to matched
         } catch (e: Exception) {
             GiftSourceReport(
                 platform = GiftSourcePlatform.REDDIT,
                 status = GiftSourceScanStatus.ERROR,
                 shortStatusLabel = "ERR · ${e.javaClass.simpleName.take(12)}",
-                detail = "Reddit lookup failed (${e.javaClass.simpleName}).",
+                detail = "Reddit isolated profile lookup failed (${e.javaClass.simpleName}) — use Reddit Web below.",
                 durationMs = System.currentTimeMillis() - startMs,
+                usedAuthenticatedSession = true,
                 traceEntries = traces.toList()
             ) to emptyList()
         }

@@ -30,6 +30,8 @@ import com.example.data.NetworkCategoryStatEntity
 import com.example.data.NetworkRequestLogEntity
 import com.example.data.NetworkTelemetryRepository
 import com.example.data.PreferencesManager
+import com.example.data.RedditIsolatedProfileManager
+import com.example.data.RedditProfileSessionState
 import com.example.model.AccessAssessment
 import com.example.model.AccessRestrictionType
 import com.example.model.ArchiveCandidate
@@ -90,6 +92,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val telemetryRepository = NetworkTelemetryRepository(db.networkTelemetryDao())
     private val prefs = PreferencesManager(application)
     private val blueskyCredentialsStore = BlueskyCredentialsStore(application)
+    private val redditProfileManager = RedditIsolatedProfileManager(application)
 
     val autoCopyOnShare = prefs.autoCopyOnShare
     val autoCloseAfterReshare = prefs.autoCloseAfterReshare
@@ -99,6 +102,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val enableFacebookWebViewExpansion = prefs.enableFacebookWebViewExpansion
     val offlineOnlyMode = prefs.offlineOnlyMode
     val blueskyCredentialState: StateFlow<BlueskyCredentialState> = blueskyCredentialsStore.state
+    val redditProfileState: StateFlow<RedditProfileSessionState> = redditProfileManager.state
+
+    private val _showRedditLoginDialog = MutableStateFlow(false)
+    val showRedditLoginDialog: StateFlow<Boolean> = _showRedditLoginDialog.asStateFlow()
+    private var recheckGiftLinksAfterRedditLogin = false
 
     val history: StateFlow<List<CleanedLinkEntity>> = dao.getAllLinks()
         .stateIn(viewModelScope, SharingStarted.Lazily, emptyList())
@@ -162,6 +170,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     // Never allow local telemetry persistence errors to disrupt live link operations
                 }
             }
+        }
+        viewModelScope.launch {
+            redditProfileManager.refreshLocalSessionState()
         }
     }
 
@@ -462,6 +473,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 blueskyJwtProvider = { forceRefresh ->
                     blueskyCredentialsStore.getValidAccessJwt(forceRefresh = forceRefresh)
                 },
+                redditClient = redditProfileManager,
                 onSourceReportUpdate = { report ->
                     _giftLookupState.update { current ->
                         if (current is GiftLookupState.Searching && current.targetUrl == cleanedUrl) {
@@ -691,6 +703,48 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         blueskyCredentialsStore.clearCredentials()
         viewModelScope.launch {
             _uiEvents.emit(UiEvent.ShowToast("Bluesky credentials cleared"))
+        }
+    }
+
+    fun openRedditLoginDialog(recheckGiftLinksOnSuccess: Boolean = false) {
+        if (!redditProfileManager.isMultiProfileSupported) {
+            viewModelScope.launch {
+                _uiEvents.emit(
+                    UiEvent.ShowToast("Update Android System WebView to enable Multi-Profile Reddit sign-in")
+                )
+            }
+            return
+        }
+        recheckGiftLinksAfterRedditLogin = recheckGiftLinksOnSuccess
+        _showRedditLoginDialog.value = true
+    }
+
+    fun dismissRedditLoginDialog() {
+        _showRedditLoginDialog.value = false
+    }
+
+    fun verifyRedditProfileSession() {
+        viewModelScope.launch {
+            val username = redditProfileManager.verifySession()
+            if (!username.isNullOrBlank()) {
+                _showRedditLoginDialog.value = false
+                _uiEvents.emit(UiEvent.ShowToast("Signed into Reddit isolated profile as u/$username"))
+                if (recheckGiftLinksAfterRedditLogin || _giftLookupState.value !is GiftLookupState.Idle) {
+                    recheckGiftLinksAfterRedditLogin = false
+                    searchGiftLinksForCurrentLink()
+                }
+            } else {
+                val msg = redditProfileManager.state.value.statusMessage
+                    ?: "Reddit session not verified yet — finish logging in and tap I'm Signed In."
+                _uiEvents.emit(UiEvent.ShowToast(msg))
+            }
+        }
+    }
+
+    fun signOutRedditProfile() {
+        viewModelScope.launch {
+            redditProfileManager.signOutAndWipeProfile()
+            _uiEvents.emit(UiEvent.ShowToast("Signed out & wiped isolated Reddit profile"))
         }
     }
 

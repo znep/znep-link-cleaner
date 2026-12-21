@@ -99,6 +99,7 @@ fun CleanResultCard(
     onCopyCheckDetails: (ArchiveCandidate) -> Unit = {},
     onCopyFullTrace: () -> Unit = {},
     onOpenBlueskySettings: () -> Unit = {},
+    onOpenRedditLogin: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     var showDetails by remember { mutableStateOf(false) }
@@ -976,7 +977,8 @@ fun CleanResultCard(
                     onOpenArchive = onOpenBrowser,
                     onCopyCheckDetails = onCopyCheckDetails,
                     onCopyFullTrace = onCopyFullTrace,
-                    onOpenBlueskySettings = onOpenBlueskySettings
+                    onOpenBlueskySettings = onOpenBlueskySettings,
+                    onOpenRedditLogin = onOpenRedditLogin
                 )
             }
         }

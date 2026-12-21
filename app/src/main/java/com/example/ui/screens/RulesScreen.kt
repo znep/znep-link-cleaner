@@ -66,12 +66,15 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.material.icons.filled.Key
+import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import com.example.cleaner.GiftPublisherRegistry
 import com.example.cleaner.LinkCleaner
 import com.example.cleaner.UrlExpander
 import com.example.data.BlueskyCredentialState
+import com.example.data.RedditIsolatedProfileManager
+import com.example.data.RedditProfileSessionState
 import com.example.model.LicenseInfo
 import com.example.model.ReleaseHistory
 import com.example.model.ReleaseNote
@@ -88,6 +91,7 @@ fun RulesScreen(
     enableFacebookWebView: Boolean,
     offlineOnlyMode: Boolean = false,
     blueskyCredentialState: BlueskyCredentialState = BlueskyCredentialState(),
+    redditProfileState: RedditProfileSessionState = RedditProfileSessionState(),
     networkTraceCount: Int = 0,
     condensedNetworkTrace: String = "",
     onAutoCopyChanged: (Boolean) -> Unit,
@@ -99,6 +103,9 @@ fun RulesScreen(
     onOfflineOnlyModeChanged: (Boolean) -> Unit = {},
     onSaveBlueskyCredentials: (String, String) -> Unit = { _, _ -> },
     onClearBlueskyCredentials: () -> Unit = {},
+    onOpenRedditLogin: () -> Unit = {},
+    onVerifyRedditProfile: () -> Unit = {},
+    onSignOutRedditProfile: () -> Unit = {},
     onPracticeShare: () -> Unit = {},
     onCopyNetworkTrace: () -> Unit = {},
     onShareNetworkTrace: () -> Unit = {},
@@ -114,6 +121,7 @@ fun RulesScreen(
     var expandedParams by remember { mutableStateOf(false) }
     var expandedNetworkTrace by remember { mutableStateOf(false) }
     var expandedBlueskyCredentials by remember { mutableStateOf(false) }
+    var expandedRedditProfile by remember { mutableStateOf(false) }
     var bskyHandleInput by remember(blueskyCredentialState.savedHandle) {
         mutableStateOf(blueskyCredentialState.savedHandle)
     }
@@ -416,6 +424,174 @@ fun RulesScreen(
                                             color = MaterialTheme.colorScheme.onSurface
                                         )
                                     }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Optional Isolated Reddit WebView Multi-Profile Card (Gift Link Discovery)
+        item {
+            Card(
+                shape = RoundedCornerShape(20.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(modifier = Modifier.padding(16.dp)) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(8.dp))
+                            .clickable { expandedRedditProfile = !expandedRedditProfile }
+                            .padding(vertical = 4.dp)
+                            .testTag("toggle_reddit_profile"),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Lock,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(20.dp)
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Column {
+                                Text(
+                                    text = "Reddit Isolated Profile (Optional)",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                Text(
+                                    text = when {
+                                        !redditProfileState.isMultiProfileSupported ->
+                                            "WebView Multi-Profile unavailable · Use Reddit Web"
+                                        redditProfileState.isSignedIn ->
+                                            "Isolated profile active for u/${redditProfileState.signedInUsername}"
+                                        else ->
+                                            "Signed out · Sign in to unlock live Reddit gift scans"
+                                    },
+                                    style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
+                                    color = if (redditProfileState.isSignedIn) {
+                                        MaterialTheme.colorScheme.primary
+                                    } else {
+                                        MaterialTheme.colorScheme.onSurfaceVariant
+                                    }
+                                )
+                            }
+                        }
+                        Icon(
+                            imageVector = if (expandedRedditProfile) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+                            contentDescription = "Toggle Reddit isolated profile settings",
+                            tint = MaterialTheme.colorScheme.outline
+                        )
+                    }
+
+                    AnimatedVisibility(visible = expandedRedditProfile) {
+                        Column(
+                            modifier = Modifier.padding(top = 12.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Text(
+                                text = "Reddit blocks unauthenticated JSON searches with HTTP 403. Sign into Reddit inside a dedicated AndroidX WebView Multi-Profile ('${RedditIsolatedProfileManager.PROFILE_NAME}') completely isolated from the cookie-free default WebView used by Facebook expansion. Your Reddit cookies never leave this isolated profile and are never logged.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                lineHeight = 17.sp
+                            )
+
+                            redditProfileState.statusMessage?.let { msg ->
+                                Text(
+                                    text = msg,
+                                    style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
+                                    color = if (redditProfileState.isError) {
+                                        MaterialTheme.colorScheme.error
+                                    } else {
+                                        MaterialTheme.colorScheme.primary
+                                    }
+                                )
+                            }
+
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Button(
+                                    onClick = onOpenRedditLogin,
+                                    enabled = redditProfileState.isMultiProfileSupported && !redditProfileState.isVerifying,
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .height(48.dp)
+                                        .testTag("open_reddit_login_button"),
+                                    shape = RoundedCornerShape(10.dp),
+                                    colors = ButtonDefaults.buttonColors(
+                                        containerColor = MaterialTheme.colorScheme.primary,
+                                        contentColor = MaterialTheme.colorScheme.onPrimary
+                                    )
+                                ) {
+                                    Text(
+                                        text = if (redditProfileState.isSignedIn) "[ RE-SIGN IN ]" else "[ SIGN IN TO REDDIT ]",
+                                        style = MaterialTheme.typography.labelMedium.copy(fontFamily = FontFamily.Monospace),
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+
+                                if (redditProfileState.isSignedIn) {
+                                    OutlinedButton(
+                                        onClick = onVerifyRedditProfile,
+                                        enabled = !redditProfileState.isVerifying,
+                                        modifier = Modifier
+                                            .height(48.dp)
+                                            .testTag("verify_reddit_profile_button"),
+                                        shape = RoundedCornerShape(10.dp),
+                                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.5f))
+                                    ) {
+                                        if (redditProfileState.isVerifying) {
+                                            CircularProgressIndicator(
+                                                modifier = Modifier.size(16.dp),
+                                                strokeWidth = 2.dp,
+                                                color = MaterialTheme.colorScheme.primary
+                                            )
+                                        } else {
+                                            Text(
+                                                text = "Verify",
+                                                style = MaterialTheme.typography.labelMedium.copy(fontFamily = FontFamily.Monospace),
+                                                color = MaterialTheme.colorScheme.onSurface
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+
+                            if (redditProfileState.isSignedIn) {
+                                OutlinedButton(
+                                    onClick = onSignOutRedditProfile,
+                                    enabled = !redditProfileState.isVerifying,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(48.dp)
+                                        .testTag("wipe_reddit_profile_button"),
+                                    shape = RoundedCornerShape(10.dp),
+                                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.6f))
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.DeleteOutline,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.error,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text(
+                                        text = "[ SIGN OUT & WIPE ISOLATED PROFILE ]",
+                                        style = MaterialTheme.typography.labelMedium.copy(fontFamily = FontFamily.Monospace),
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.error
+                                    )
                                 }
                             }
                         }

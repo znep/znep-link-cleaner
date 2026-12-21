@@ -26,6 +26,7 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Key
+import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Share
@@ -82,6 +83,7 @@ fun InlineGiftLinkRecoverySection(
     onShareGiftBundle: (GiftLinkCandidate) -> Unit,
     onOpenUrl: (String) -> Unit,
     onOpenBlueskySettings: () -> Unit,
+    onOpenRedditLogin: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     if (giftLookupState is GiftLookupState.Idle) return
@@ -113,6 +115,9 @@ fun InlineGiftLinkRecoverySection(
     val blueskyNeedsAuth = sourceReports.any {
         it.platform == GiftSourcePlatform.BLUESKY && it.status == GiftSourceScanStatus.AUTH_REQUIRED
     }
+    val redditNeedsAuth = sourceReports.any {
+        it.platform == GiftSourcePlatform.REDDIT && it.status == GiftSourceScanStatus.AUTH_REQUIRED
+    }
 
     var inspectedReport by remember { mutableStateOf<GiftSourceReport?>(null) }
     var inspectedCandidate by remember { mutableStateOf<GiftLinkCandidate?>(null) }
@@ -131,6 +136,10 @@ fun InlineGiftLinkRecoverySection(
             onOpenBlueskySettings = {
                 inspectedReport = null
                 onOpenBlueskySettings()
+            },
+            onOpenRedditLogin = {
+                inspectedReport = null
+                onOpenRedditLogin()
             }
         )
     }
@@ -343,6 +352,40 @@ fun InlineGiftLinkRecoverySection(
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
                         text = "Bluesky blocked public search (403). Tap to add an optional Bluesky App Password in Protection, or use Bluesky Web below.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = amberText,
+                        lineHeight = 15.sp,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+            }
+        }
+
+        // Contextual one-tap shortcut to sign into Reddit inside an isolated WebView Multi-Profile
+        AnimatedVisibility(visible = redditNeedsAuth) {
+            Surface(
+                onClick = onOpenRedditLogin,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 48.dp)
+                    .testTag("reddit_auth_prompt_row"),
+                shape = RoundedCornerShape(10.dp),
+                color = amberBg.copy(alpha = 0.75f),
+                border = BorderStroke(1.dp, amberAccent.copy(alpha = 0.5f))
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Lock,
+                        contentDescription = "Sign into isolated Reddit WebView profile",
+                        tint = amberText,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = "Reddit blocks unauthenticated JSON search (403). Tap to sign into an isolated WebView profile, or use Reddit Web below.",
                         style = MaterialTheme.typography.bodySmall,
                         color = amberText,
                         lineHeight = 15.sp,
@@ -749,7 +792,8 @@ private fun WebSearchHandoffChip(
 private fun GiftSourceDiagnosticDialog(
     report: GiftSourceReport,
     onDismiss: () -> Unit,
-    onOpenBlueskySettings: () -> Unit
+    onOpenBlueskySettings: () -> Unit,
+    onOpenRedditLogin: () -> Unit
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -786,6 +830,8 @@ private fun GiftSourceDiagnosticDialog(
                         report.httpStatusCode?.let { appendLine("HTTP Status: $it") }
                         if (report.platform == GiftSourcePlatform.BLUESKY) {
                             appendLine("Auth Mode: ${if (report.usedAuthenticatedSession) "Authenticated App Password" else "Unauthenticated Public API"}")
+                        } else if (report.platform == GiftSourcePlatform.REDDIT) {
+                            appendLine("Auth Mode: ${if (report.usedAuthenticatedSession) "Isolated WebView Multi-Profile" else "Signed Out (Anonymous 403 Skipped)"}")
                         }
                     }.trim(),
                     style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
@@ -816,14 +862,22 @@ private fun GiftSourceDiagnosticDialog(
                 Text("Close")
             }
         },
-        dismissButton = if (report.platform == GiftSourcePlatform.BLUESKY && report.status == GiftSourceScanStatus.AUTH_REQUIRED) {
-            {
-                TextButton(onClick = onOpenBlueskySettings) {
-                    Text("Bluesky Settings")
+        dismissButton = when {
+            report.platform == GiftSourcePlatform.BLUESKY && report.status == GiftSourceScanStatus.AUTH_REQUIRED -> {
+                {
+                    TextButton(onClick = onOpenBlueskySettings) {
+                        Text("Bluesky Settings")
+                    }
                 }
             }
-        } else {
-            null
+            report.platform == GiftSourcePlatform.REDDIT && report.status == GiftSourceScanStatus.AUTH_REQUIRED -> {
+                {
+                    TextButton(onClick = onOpenRedditLogin) {
+                        Text("Sign In (Isolated)")
+                    }
+                }
+            }
+            else -> null
         }
     )
 }

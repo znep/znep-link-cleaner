@@ -431,6 +431,18 @@ object GiftPublisherRegistry {
             }
         }.trim()
 
+        val redditQuery = buildString {
+            append(profile.baseDomain)
+            val compactTerms = keywords.take(3)
+            if (compactTerms.isNotEmpty()) {
+                append(" ")
+                append(compactTerms.joinToString(" "))
+            } else if (slug.length >= 8) {
+                append(" ")
+                append(slug)
+            }
+        }.trim()
+
         val webQuery = buildString {
             append("\"${profile.baseDomain}\" ")
             if (slug.length >= 8) {
@@ -446,6 +458,11 @@ object GiftPublisherRegistry {
                 label = "Bluesky Web",
                 engineName = "Bluesky",
                 url = "https://bsky.app/search?q=${urlEncode(bskyQuery)}"
+            ),
+            WebSearchHandoffLink(
+                label = "Reddit Web",
+                engineName = "Reddit",
+                url = "https://www.reddit.com/search/?q=${urlEncode(redditQuery)}&sort=new"
             ),
             WebSearchHandoffLink(
                 label = "Google Gift Search",

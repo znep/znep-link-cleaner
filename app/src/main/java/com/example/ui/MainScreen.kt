@@ -98,6 +98,8 @@ fun MainScreen(viewModel: MainViewModel) {
     val enableFacebookWebView by viewModel.enableFacebookWebViewExpansion.collectAsStateWithLifecycle()
     val offlineOnlyMode by viewModel.offlineOnlyMode.collectAsStateWithLifecycle()
     val blueskyCredentialState by viewModel.blueskyCredentialState.collectAsStateWithLifecycle()
+    val redditProfileState by viewModel.redditProfileState.collectAsStateWithLifecycle()
+    val showRedditLoginDialog by viewModel.showRedditLoginDialog.collectAsStateWithLifecycle()
     val networkTraceEntries by viewModel.networkTraceEntries.collectAsStateWithLifecycle()
     val condensedNetworkTrace = remember(networkTraceEntries) {
         viewModel.buildCondensedNetworkTrace()
@@ -126,6 +128,14 @@ fun MainScreen(viewModel: MainViewModel) {
     // Handle back button on secondary tabs
     BackHandler(enabled = selectedTab != MainTab.CLEAN) {
         selectedTab = MainTab.CLEAN
+    }
+
+    if (showRedditLoginDialog) {
+        com.example.ui.components.RedditIsolatedLoginDialog(
+            sessionState = redditProfileState,
+            onDismiss = { viewModel.dismissRedditLoginDialog() },
+            onVerifyLogin = { viewModel.verifyRedditProfileSession() }
+        )
     }
 
     Scaffold(
@@ -228,7 +238,8 @@ fun MainScreen(viewModel: MainViewModel) {
                         onShareReprintBundle = { viewModel.shareSyndicatedBundle(context, it) },
                         onCopyCheckDetails = { viewModel.copyArchiveCheckDetails(it) },
                         onCopyFullTrace = { viewModel.copyCondensedNetworkTrace() },
-                        onOpenBlueskySettings = { selectedTab = MainTab.RULES }
+                        onOpenBlueskySettings = { selectedTab = MainTab.RULES },
+                        onOpenRedditLogin = { viewModel.openRedditLoginDialog(recheckGiftLinksOnSuccess = true) }
                     )
                 }
                 MainTab.HISTORY -> {
@@ -262,6 +273,7 @@ fun MainScreen(viewModel: MainViewModel) {
                         enableFacebookWebView = enableFacebookWebView,
                         offlineOnlyMode = offlineOnlyMode,
                         blueskyCredentialState = blueskyCredentialState,
+                        redditProfileState = redditProfileState,
                         networkTraceCount = networkTraceEntries.size,
                         condensedNetworkTrace = condensedNetworkTrace,
                         onAutoCopyChanged = { viewModel.setAutoCopy(it) },
@@ -275,6 +287,9 @@ fun MainScreen(viewModel: MainViewModel) {
                             viewModel.verifyAndSaveBlueskyCredentials(handle, appPassword)
                         },
                         onClearBlueskyCredentials = { viewModel.clearBlueskyCredentials() },
+                        onOpenRedditLogin = { viewModel.openRedditLoginDialog(recheckGiftLinksOnSuccess = false) },
+                        onVerifyRedditProfile = { viewModel.verifyRedditProfileSession() },
+                        onSignOutRedditProfile = { viewModel.signOutRedditProfile() },
                         onPracticeShare = {
                             viewModel.shareLink(context, "https://example.com/share-target-test?utm_source=android_sharesheet&fbclid=practice123")
                         },

@@ -93,6 +93,7 @@ fun InlineArchiveRecoveryContent(
     onCopyCheckDetails: (ArchiveCandidate) -> Unit = {},
     onCopyFullTrace: () -> Unit = {},
     onOpenBlueskySettings: () -> Unit = {},
+    onOpenRedditLogin: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val isRestricted = accessAssessment?.isRestricted == true
@@ -278,7 +279,8 @@ fun InlineArchiveRecoveryContent(
                 onCopyGiftBundle = onCopyGiftBundle,
                 onShareGiftBundle = onShareGiftBundle,
                 onOpenUrl = onOpenArchive,
-                onOpenBlueskySettings = onOpenBlueskySettings
+                onOpenBlueskySettings = onOpenBlueskySettings,
+                onOpenRedditLogin = onOpenRedditLogin
             )
             if (syndicatedLookupState !is SyndicatedLookupState.Idle || archiveLookupState !is ArchiveLookupState.Idle) {
                 HorizontalDivider(

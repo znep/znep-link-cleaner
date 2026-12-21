@@ -34,6 +34,24 @@ object ReleaseHistory {
 
     val RELEASES = listOf(
         ReleaseNote(
+            version = "34.0",
+            buildNumber = 34,
+            releaseDate = "December 21, 2026",
+            title = "Isolated Reddit WebView Multi-Profile Login (WebViewFeature.MULTI_PROFILE), Authenticated Headless JSON Gift-Link Discovery & One-Tap Reddit Web Handoff",
+            userPrompt = "Reddit looks ups always fail with a 403.  Can this be fixed, without or with authentication, or should reddit be removed? / Can it use a web view or something if I'm logged into the browser? / Use WebViewFeature.MULTI_PROFILE and let me login inside that profile to maintain isolation.",
+            highlights = listOf(
+                "Added Jetpack WebKit (androidx.webkit:webkit:1.18.0) and built RedditIsolatedProfileManager backed by WebViewFeature.MULTI_PROFILE & ProfileStore using a dedicated named profile ('reddit_gift_session') strictly isolated from the cookie-free default WebView profile used by FacebookWebViewExpander",
+                "Added an interactive in-app RedditIsolatedLoginDialog bound exclusively to 'reddit_gift_session' with strict HTTPS Reddit domain allowlisting, file/content access disabled, SPA/redirect login detection, and automatic /api/me.json verification",
+                "Upgraded GiftLinkDiscoveryEngine.searchReddit to execute search.json and up to 3 matching thread comment .json fetches inside a tightly sandboxed headless WebView bound to 'reddit_gift_session' (using Chromium's native TLS stack and WebViewCompat.addWebMessageListener while blocking all non-Reddit subresources and never logging cookies)",
+                "Eliminated doomed anonymous 403 Reddit requests when signed out (reporting SIGN IN · PROFILE with a one-tap inline sign-in prompt and automatic re-scan after login) and added a collapsible 'Reddit Isolated Profile (Optional)' management card in Protection with Sign In, Verify, and one-tap Sign Out & Wipe Profile controls",
+                "Added a zero-key 'Reddit Web' search handoff chip (reddit.com/search/?q=...&sort=new) alongside Bluesky Web, Google Gift Search, and DuckDuckGo so users can also jump directly to their external Reddit app or browser"
+            ),
+            technicalDetails = listOf(
+                "Added androidx.webkit:webkit:1.18.0 to gradle/libs.versions.toml and app/build.gradle.kts; created RedditIsolatedProfileManager.kt and RedditIsolatedLoginDialog.kt",
+                "Updated GiftLinkDiscoveryEngine.kt, GiftPublisherRegistry.kt, MainViewModel.kt, MainScreen.kt, CleanScreen.kt, CleanResultCard.kt, ArchiveRecoverySection.kt, GiftLinkRecoverySection.kt, RulesScreen.kt, ExampleRobolectricTest.kt, ReleaseNotes.kt, README.md, CHANGELOG.md, download_portal/index.html, and download_portal/repo.html; bumped versionCode to 34 / versionName to 34.0"
+            )
+        ),
+        ReleaseNote(
             version = "33.0",
             buildNumber = 33,
             releaseDate = "December 21, 2026",

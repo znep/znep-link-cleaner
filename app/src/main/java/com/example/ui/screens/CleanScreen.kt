@@ -102,6 +102,7 @@ fun CleanScreen(
     onCopyCheckDetails: (ArchiveCandidate) -> Unit = {},
     onCopyFullTrace: () -> Unit = {},
     onOpenBlueskySettings: () -> Unit = {},
+    onOpenRedditLogin: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -460,7 +461,8 @@ fun CleanScreen(
                 onShareReprintBundle = onShareReprintBundle,
                 onCopyCheckDetails = onCopyCheckDetails,
                 onCopyFullTrace = onCopyFullTrace,
-                onOpenBlueskySettings = onOpenBlueskySettings
+                onOpenBlueskySettings = onOpenBlueskySettings,
+                onOpenRedditLogin = onOpenRedditLogin
             )
         }
 
