@@ -34,6 +34,23 @@ object ReleaseHistory {
 
     val RELEASES = listOf(
         ReleaseNote(
+            version = "35.0",
+            buildNumber = 35,
+            releaseDate = "December 21, 2026",
+            title = "Pixel Tablet Safe-Inset Reddit Login Layout, Chrome User-Agent Sanitization & Resilient HTML Fallback for Reddit 403s",
+            userPrompt = "The new version has two issues: 1. The \"I'm signed in\" button is only partially visible at the bottom of the screen on a pixel tablet. 2. Even after signing in and clicking the button I still get \"Reddit session expired or blocked (HTTP 403). Please sign in again.\".",
+            highlights = listOf(
+                "Fixed RedditIsolatedLoginDialog layout clipping on Pixel Tablet and Android 15/16 edge-to-edge screens by setting decorFitsSystemWindows = false, applying safeDrawingPadding() + max-width tablet centering (840dp), and relocating the 'I'M SIGNED IN' button to a dedicated top action bar above the WebView so it is never hidden behind the tablet taskbar or on-screen keyboard",
+                "Eliminated false HTTP 403 blocks on signed-in Reddit sessions by stripping Android WebView's '; wv' and 'Version/X.X' User-Agent markers consistently across both login and background lookup WebViews, replacing the suspicious /robots.txt anchor with real old.reddit.com top-level browser navigation, and using HTTP 451 + X-ZLC-Sandbox-Blocked for local sandbox blocks instead of 403",
+                "Upgraded RedditIsolatedProfileManager.verifySession() to detect the signed-in username directly from authenticated old.reddit.com and www.reddit.com HTML DOM before falling back to /api/me.json, and added delayed post-login cookie-flush verification so login succeeds even when Reddit blocks bare .json endpoints",
+                "Added automatic old.reddit.com HTML search & thread-comment fallback in GiftLinkDiscoveryEngine.searchReddit (parseOldRedditSearchHtml & parseOldRedditThreadHtml) whenever /search.json or thread .json endpoints return HTTP 403, so authenticated gift-link discovery continues seamlessly without falsely expiring the session"
+            ),
+            technicalDetails = listOf(
+                "Updated RedditIsolatedProfileManager.kt (sanitizeChromeUserAgent, extractUsernameFromRedditHtml, RedditAuthenticatedSession with fetchJson + loadPageHtml, HTTP 451 sandbox tagging, and Arkose/FunCaptcha login subresource allowlist)",
+                "Updated RedditIsolatedLoginDialog.kt, GiftLinkDiscoveryEngine.kt, ExampleRobolectricTest.kt, ReleaseNotes.kt, README.md, CHANGELOG.md, download_portal/index.html, and download_portal/repo.html; bumped versionCode to 35 / versionName to 35.0"
+            )
+        ),
+        ReleaseNote(
             version = "34.0",
             buildNumber = 34,
             releaseDate = "December 21, 2026",

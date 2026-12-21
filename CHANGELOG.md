@@ -1,9 +1,19 @@
 # Changelog — ZnepLinkCleaner (`com.znep.linkcleaner`)
 
 > **VIBE-CODED PROOF OF CONCEPT • MIT-0 LICENSE**
-> Every release of **ZnepLinkCleaner** ([https://linkcleaner.znep.com](https://linkcleaner.znep.com) | Public GitHub: **[https://github.com/znep/znep-link-cleaner](https://github.com/znep/znep-link-cleaner)** | License: **[MIT-0](LICENSE)** & **[Brand/AI Notice](NOTICE)**) is built iteratively via natural-language prompts. This changelog records every functional release (`v1.0.0` through `v34.0`), the exact user prompt that modified the application, and the resulting engineering changes.
+> Every release of **ZnepLinkCleaner** ([https://linkcleaner.znep.com](https://linkcleaner.znep.com) | Public GitHub: **[https://github.com/znep/znep-link-cleaner](https://github.com/znep/znep-link-cleaner)** | License: **[MIT-0](LICENSE)** & **[Brand/AI Notice](NOTICE)**) is built iteratively via natural-language prompts. This changelog records every functional release (`v1.0.0` through `v35.0`), the exact user prompt that modified the application, and the resulting engineering changes.
 
 ---
+
+## [v35.0] — Build 35 (December 21, 2026)
+### Pixel Tablet Safe-Inset Reddit Login Layout, Chrome User-Agent Sanitization & Resilient HTML Fallback for Reddit 403s
+- **Triggering User Prompt**:
+  > *"The new version has two issues: 1. The "I'm signed in" button is only partially visible at the bottom of the screen on a pixel tablet. 2. Even after signing in and clicking the button I still get "Reddit session expired or blocked (HTTP 403). Please sign in again."."*
+- **Highlights**:
+  - Fixed `RedditIsolatedLoginDialog` clipping on Pixel Tablet and Android 15/16 edge-to-edge displays by setting `decorFitsSystemWindows = false`, applying `safeDrawingPadding()` + tablet max-width centering (`840dp`), and moving the **I'M SIGNED IN** verify button to a dedicated top action bar above the WebView so it is never obscured by the tablet taskbar or on-screen keyboard.
+  - Eliminated false HTTP `403` blocks on signed-in Reddit sessions by stripping Android WebView's `; wv` and `Version/X.X` User-Agent markers consistently across login and background lookup WebViews, replacing the `/robots.txt` anchor with normal `old.reddit.com` navigation, and tagging local sandbox blocks with HTTP `451` + `X-ZLC-Sandbox-Blocked` instead of `403`.
+  - Upgraded `RedditIsolatedProfileManager.verifySession()` to detect the signed-in username directly from authenticated `old.reddit.com` and `www.reddit.com` HTML DOM before falling back to `/api/me.json`, with delayed post-login cookie-flush verification.
+  - Added automatic `old.reddit.com` HTML search & thread-comment fallback (`parseOldRedditSearchHtml` & `parseOldRedditThreadHtml`) in `GiftLinkDiscoveryEngine.searchReddit` whenever `.json` endpoints return HTTP `403`.
 
 ## [v34.0] — Build 34 (December 21, 2026)
 ### Isolated Reddit WebView Multi-Profile Login (`WebViewFeature.MULTI_PROFILE`), Authenticated Headless JSON Gift-Link Discovery & One-Tap Reddit Web Handoff

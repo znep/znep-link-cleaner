@@ -1,4 +1,4 @@
-# ZnepLinkCleaner (`com.znep.linkcleaner`) — v34.0 (Build 34)
+# ZnepLinkCleaner (`com.znep.linkcleaner`) — v35.0 (Build 35)
 
 > **[ VIBE-CODED PROOF OF CONCEPT ]**
 > **ZnepLinkCleaner** is a 100% vibe-coded proof of concept Android application and web portal ([https://linkcleaner.znep.com](https://linkcleaner.znep.com)) with public source & prompt-tracked Git history at **[https://github.com/znep/znep-link-cleaner](https://github.com/znep/znep-link-cleaner)**. Built iteratively through natural-language prompts in Google AI Studio, every prompt that modified the application and its corresponding changes are permanently recorded in each separate Git commit message, this `README.md`, `CHANGELOG.md`, `ReleaseNotes.kt`, the in-app **Protection / Rules** tab, and on the public web portal (`index.html` & `repo.html`).
@@ -14,14 +14,24 @@
 ---
 
 ## Standing Maintenance Rules (Mandatory)
-1. **Always Include Full Release History & Prompts**: Every modification to the app must add a new version entry to `ReleaseNotes.kt`, `README.md`, `CHANGELOG.md`, `download_portal/index.html`, and `download_portal/repo.html`, including the exact `userPrompt` that triggered the change, while preserving all prior releases (`v1.0.0` – `v34.0`+).
+1. **Always Include Full Release History & Prompts**: Every modification to the app must add a new version entry to `ReleaseNotes.kt`, `README.md`, `CHANGELOG.md`, `download_portal/index.html`, and `download_portal/repo.html`, including the exact `userPrompt` that triggered the change, while preserving all prior releases (`v1.0.0` – `v35.0`+).
 2. **Preserve Vibe-Coded Proof of Concept Messaging**: Maintain clear messaging in the app, GitHub repository, and web portal that this project is a vibe-coded proof of concept.
 3. **Host Public Web Portal on GitHub Pages (Zero-Token GitHub Actions)**: Serve `https://linkcleaner.znep.com` directly via GitHub Pages and GitHub Releases automated by `.github/workflows/release-and-pages.yml` (no local container web server or container PAT), with the portal APK download linking directly to `ZnepLinkCleaner-v<version>.apk`.
 4. **Public GitHub Repo (`https://github.com/znep/znep-link-cleaner`) & Automated Prompt-Tracked Releases**: Pushing `main` triggers GitHub Actions to auto-extract the latest `User Prompt:` and `Changes:` from `ReleaseNotes.kt`, create the annotated `v<version>` tag, compile and upload `ZnepLinkCleaner-v<version>.apk`, `ZnepLinkCleaner.bundle`, `ZnepLinkCleaner-git.zip`, and `ZnepLinkCleaner-v<version>-source.zip` to GitHub Releases, refresh `git_commits.json`, and deploy `https://linkcleaner.znep.com`.
 
 ---
 
-## Complete Release Notes & Vibe-Coding Prompt History (`v1.0.0` – `v34.0`)
+## Complete Release Notes & Vibe-Coding Prompt History (`v1.0.0` – `v35.0`)
+
+### `v35.0` (Build 35) — December 21, 2026
+**Pixel Tablet Safe-Inset Reddit Login Layout, Chrome User-Agent Sanitization & Resilient HTML Fallback for Reddit 403s**
+- **User Prompt**:
+  > *"The new version has two issues: 1. The "I'm signed in" button is only partially visible at the bottom of the screen on a pixel tablet. 2. Even after signing in and clicking the button I still get "Reddit session expired or blocked (HTTP 403). Please sign in again."."*
+- **Changes**:
+  - Fixed `RedditIsolatedLoginDialog` clipping on Pixel Tablet and Android 15/16 edge-to-edge displays by setting `decorFitsSystemWindows = false`, applying `safeDrawingPadding()` + tablet max-width centering (`840dp`), and moving the **I'M SIGNED IN** verify button to a dedicated top action bar above the WebView so it is never obscured by the tablet taskbar or on-screen keyboard.
+  - Eliminated false HTTP `403` blocks on signed-in Reddit sessions by stripping Android WebView's `; wv` and `Version/X.X` User-Agent markers consistently across login and background lookup WebViews, replacing the `/robots.txt` anchor with normal `old.reddit.com` navigation, and tagging local sandbox blocks with HTTP `451` + `X-ZLC-Sandbox-Blocked` instead of `403`.
+  - Upgraded `RedditIsolatedProfileManager.verifySession()` to detect the signed-in username directly from authenticated `old.reddit.com` and `www.reddit.com` HTML DOM before falling back to `/api/me.json`, with delayed post-login cookie-flush verification.
+  - Added automatic `old.reddit.com` HTML search & thread-comment fallback (`parseOldRedditSearchHtml` & `parseOldRedditThreadHtml`) in `GiftLinkDiscoveryEngine.searchReddit` whenever `.json` endpoints return HTTP `403`.
 
 ### `v34.0` (Build 34) — December 21, 2026
 **Isolated Reddit WebView Multi-Profile Login (`WebViewFeature.MULTI_PROFILE`), Authenticated Headless JSON Gift-Link Discovery & One-Tap Reddit Web Handoff**

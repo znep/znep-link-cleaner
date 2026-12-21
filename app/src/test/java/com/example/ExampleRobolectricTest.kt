@@ -658,8 +658,8 @@ class ExampleRobolectricTest {
     @Test
     fun `verify full release notes history completeness and prompts`() {
         val releases = com.example.model.ReleaseHistory.RELEASES
-        assertEquals(34, releases.size)
-        assertEquals("34.0", releases.first().version)
+        assertEquals(35, releases.size)
+        assertEquals("35.0", releases.first().version)
         assertEquals("1.0.0", releases.last().version)
         assertEquals("https://github.com/znep/znep-link-cleaner", com.example.model.ReleaseHistory.GITHUB_REPO_URL)
         assertTrue(releases.all { it.highlights.isNotEmpty() })
@@ -1260,10 +1260,11 @@ class ExampleRobolectricTest {
         assertFalse(com.example.data.RedditIsolatedProfileManager.isAllowedRedditTopLevelLoginUrl("file:///android_asset/steal.html"))
         assertFalse(com.example.data.RedditIsolatedProfileManager.isAllowedRedditTopLevelLoginUrl("javascript:alert(1)"))
 
-        // 2. Headless JSON allowlist permits only robots.txt, /api/me.json, /search.json, and thread .json endpoints
-        assertTrue(com.example.data.RedditIsolatedProfileManager.isAllowedRedditHeadlessJsonUrl("https://www.reddit.com/robots.txt"))
+        // 2. Headless JSON allowlist permits only /api/me.json, /search.json, and thread .json endpoints (no /robots.txt)
+        assertFalse(com.example.data.RedditIsolatedProfileManager.isAllowedRedditHeadlessJsonUrl("https://www.reddit.com/robots.txt"))
+        assertTrue(com.example.data.RedditIsolatedProfileManager.isAllowedRedditHeadlessJsonUrl("https://old.reddit.com/api/me.json"))
         assertTrue(com.example.data.RedditIsolatedProfileManager.isAllowedRedditHeadlessJsonUrl("https://www.reddit.com/api/me.json"))
-        assertTrue(com.example.data.RedditIsolatedProfileManager.isAllowedRedditHeadlessJsonUrl("https://www.reddit.com/search.json?q=nytimes&sort=new"))
+        assertTrue(com.example.data.RedditIsolatedProfileManager.isAllowedRedditHeadlessJsonUrl("https://old.reddit.com/search.json?q=nytimes&sort=new"))
         assertTrue(com.example.data.RedditIsolatedProfileManager.isAllowedRedditHeadlessJsonUrl("https://www.reddit.com/r/technology/comments/abc123/story_title.json?limit=25&raw_json=1"))
         assertFalse(com.example.data.RedditIsolatedProfileManager.isAllowedRedditHeadlessJsonUrl("https://www.reddit.com/r/technology/"))
         assertFalse(com.example.data.RedditIsolatedProfileManager.isAllowedRedditHeadlessJsonUrl("https://evil.example.com/search.json"))
@@ -1307,7 +1308,7 @@ class ExampleRobolectricTest {
             override val isSignedIn = false
             override val signedInUsername: String? = null
             override suspend fun <T> withAuthenticatedSession(
-                block: suspend (suspend (String, Long) -> com.example.data.RedditProfileFetchResult) -> T
+                block: suspend (com.example.data.RedditAuthenticatedSession) -> T
             ): T {
                 signedOutCalls++
                 error("Should not open headless WebView when signed out")
@@ -1368,16 +1369,22 @@ class ExampleRobolectricTest {
             override val isSignedIn = true
             override val signedInUsername = "marc_iso"
             override suspend fun <T> withAuthenticatedSession(
-                block: suspend (suspend (String, Long) -> com.example.data.RedditProfileFetchResult) -> T
+                block: suspend (com.example.data.RedditAuthenticatedSession) -> T
             ): T {
-                return block { url, _ ->
-                    fetchedUrls.add(url)
-                    if (url.contains("/search.json")) {
-                        com.example.data.RedditProfileFetchResult(200, mockSearchJson, "application/json", 42L)
-                    } else {
-                        com.example.data.RedditProfileFetchResult(200, mockCommentsJson, "application/json", 38L)
+                return block(object : com.example.data.RedditAuthenticatedSession {
+                    override suspend fun fetchJson(url: String, maxBytes: Long): com.example.data.RedditProfileFetchResult {
+                        fetchedUrls.add(url)
+                        return if (url.contains("/search.json")) {
+                            com.example.data.RedditProfileFetchResult(200, mockSearchJson, "application/json", 42L)
+                        } else {
+                            com.example.data.RedditProfileFetchResult(200, mockCommentsJson, "application/json", 38L)
+                        }
                     }
-                }
+
+                    override suspend fun loadPageHtml(url: String, maxBytes: Long): com.example.data.RedditProfileFetchResult {
+                        error("HTML fallback should not run when JSON succeeded")
+                    }
+                })
             }
             override fun markSessionExpired(reason: String) {}
         }
@@ -1397,18 +1404,78 @@ class ExampleRobolectricTest {
             authCandidates.first().giftUrl
         )
 
-        // 3. Expired session (HTTP 403) invokes markSessionExpired and returns AUTH_REQUIRED
+        // 3. When .json returns 403, automatically falls back to old.reddit.com HTML search + thread HTML without expiring session
+        var fallbackExpiredCalled = false
+        val mockSearchHtml = """
+            <div class="search-result search-result-link">
+              <a class="search-title" href="https://www.nytimes.com/2026/12/21/technology/ai-chips-energy.html">AI Chips Energy</a>
+              <a class="search-comments" href="https://old.reddit.com/r/technology/comments/html456/ai_chips_energy/">42 comments</a>
+            </div>
+        """.trimIndent()
+        val mockThreadHtml = """
+            <div class="comment">
+              <div class="usertext-body">
+                <p>Here is a gift link: <a href="https://www.nytimes.com/2026/12/21/technology/ai-chips-energy.html?unlocked_article_code=1.HTML_FALLBACK.777&amp;smid=nytcore-android-share">NYT Gift</a></p>
+              </div>
+            </div>
+        """.trimIndent()
+        val htmlFallbackClient = object : com.example.data.RedditAuthenticatedClient {
+            override val isMultiProfileSupported = true
+            override val isSignedIn = true
+            override val signedInUsername = "marc_iso"
+            override suspend fun <T> withAuthenticatedSession(
+                block: suspend (com.example.data.RedditAuthenticatedSession) -> T
+            ): T {
+                return block(object : com.example.data.RedditAuthenticatedSession {
+                    override suspend fun fetchJson(url: String, maxBytes: Long): com.example.data.RedditProfileFetchResult {
+                        return com.example.data.RedditProfileFetchResult(403, "Blocked", "text/html", 20L)
+                    }
+
+                    override suspend fun loadPageHtml(url: String, maxBytes: Long): com.example.data.RedditProfileFetchResult {
+                        return if (url.contains("/search?")) {
+                            com.example.data.RedditProfileFetchResult(200, mockSearchHtml, "text/html", 65L)
+                        } else {
+                            com.example.data.RedditProfileFetchResult(200, mockThreadHtml, "text/html", 58L)
+                        }
+                    }
+                })
+            }
+            override fun markSessionExpired(reason: String) {
+                fallbackExpiredCalled = true
+            }
+        }
+        val (fallbackReport, fallbackCandidates) = com.example.cleaner.GiftLinkDiscoveryEngine.searchReddit(
+            targetUrl = target,
+            profile = profile,
+            detectedTitle = "AI Chips Energy",
+            redditClient = htmlFallbackClient
+        )
+        assertFalse("Session must NOT be expired when HTML fallback succeeds", fallbackExpiredCalled)
+        assertEquals(com.example.model.GiftSourceScanStatus.FOUND, fallbackReport.status)
+        assertTrue(fallbackReport.detail.contains("(HTML)"))
+        assertEquals(1, fallbackReport.inspectedThreadsCount)
+        assertEquals(1, fallbackCandidates.size)
+        assertEquals(
+            "https://www.nytimes.com/2026/12/21/technology/ai-chips-energy.html?unlocked_article_code=1.HTML_FALLBACK.777",
+            fallbackCandidates.first().giftUrl
+        )
+
+        // 4. Truly expired session (HTTP 403 on BOTH JSON and HTML) invokes markSessionExpired and returns AUTH_REQUIRED
         var expiredNotice: String? = null
         val expiredClient = object : com.example.data.RedditAuthenticatedClient {
             override val isMultiProfileSupported = true
             override val isSignedIn = true
             override val signedInUsername = "marc_iso"
             override suspend fun <T> withAuthenticatedSession(
-                block: suspend (suspend (String, Long) -> com.example.data.RedditProfileFetchResult) -> T
+                block: suspend (com.example.data.RedditAuthenticatedSession) -> T
             ): T {
-                return block { _, _ ->
-                    com.example.data.RedditProfileFetchResult(403, "Blocked", "text/html", 25L)
-                }
+                return block(object : com.example.data.RedditAuthenticatedSession {
+                    override suspend fun fetchJson(url: String, maxBytes: Long) =
+                        com.example.data.RedditProfileFetchResult(403, "Blocked", "text/html", 25L)
+
+                    override suspend fun loadPageHtml(url: String, maxBytes: Long) =
+                        com.example.data.RedditProfileFetchResult(403, "Blocked", "text/html", 25L)
+                })
             }
             override fun markSessionExpired(reason: String) {
                 expiredNotice = reason
@@ -1424,5 +1491,38 @@ class ExampleRobolectricTest {
         assertEquals(com.example.model.GiftSourceScanStatus.AUTH_REQUIRED, expiredReport.status)
         assertEquals("HTTP 403 · RE-LOGIN", expiredReport.shortStatusLabel)
         assertTrue(expiredReport.usedAuthenticatedSession)
+    }
+
+    @Test
+    fun `reddit v35 sanitizes chrome user agent and extracts logged-in username from reddit html`() {
+        val wvUa = "Mozilla/5.0 (Linux; Android 15; Pixel Tablet Build/AP3A.241105.007; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/131.0.6778.200 Safari/537.36"
+        val cleanUa = com.example.data.RedditIsolatedProfileManager.sanitizeChromeUserAgent(wvUa)
+        assertFalse(cleanUa.contains("; wv"))
+        assertFalse(cleanUa.contains("Version/4.0"))
+        assertTrue(cleanUa.contains("Chrome/131.0.6778.200"))
+        assertTrue(cleanUa.contains("Pixel Tablet"))
+
+        val oldHtmlLoggedIn = """<script>r.setup({"logged": "marc_slemko", "cur_site": "t3"})</script>"""
+        assertEquals("marc_slemko", com.example.data.RedditIsolatedProfileManager.extractUsernameFromRedditHtml(oldHtmlLoggedIn))
+
+        val oldHtmlSpanUser = """<span class="user"><a href="https://old.reddit.com/user/znep_reader/">znep_reader</a></span>"""
+        assertEquals("znep_reader", com.example.data.RedditIsolatedProfileManager.extractUsernameFromRedditHtml(oldHtmlSpanUser))
+
+        val oldHtmlLoggedOut = """<script>r.setup({"logged": false})</script><a href="https://old.reddit.com/login">log in</a>"""
+        assertNull(com.example.data.RedditIsolatedProfileManager.extractUsernameFromRedditHtml(oldHtmlLoggedOut))
+
+        val shredditLoggedIn = """<shreddit-app user-logged-in="true" data-user-name="tablet_tester"></shreddit-app>"""
+        assertEquals("tablet_tester", com.example.data.RedditIsolatedProfileManager.extractUsernameFromRedditHtml(shredditLoggedIn))
+
+        assertTrue(com.example.data.RedditIsolatedProfileManager.hasRedditAuthCookieNames("loid=abc; reddit_session=xyz; edgebucket=1"))
+        assertFalse(com.example.data.RedditIsolatedProfileManager.hasRedditAuthCookieNames("loid=abc; edgebucket=1; csv=2"))
+
+        // Headless allowlist permits old.reddit.com HTML & JSON while rejecting static assets, traversal, and non-Reddit hosts
+        assertTrue(com.example.data.RedditIsolatedProfileManager.isAllowedRedditHeadlessUrl("https://old.reddit.com/"))
+        assertTrue(com.example.data.RedditIsolatedProfileManager.isAllowedRedditHeadlessUrl("https://old.reddit.com/search?q=nytimes&sort=new"))
+        assertTrue(com.example.data.RedditIsolatedProfileManager.isAllowedRedditHeadlessUrl("https://old.reddit.com/r/technology/comments/abc123/ai_chips/?sort=top"))
+        assertFalse(com.example.data.RedditIsolatedProfileManager.isAllowedRedditHeadlessUrl("https://old.reddit.com/r/technology/comments/../../api/v1/x.json"))
+        assertFalse(com.example.data.RedditIsolatedProfileManager.isAllowedRedditHeadlessUrl("https://www.redditstatic.com/app.js"))
+        assertFalse(com.example.data.RedditIsolatedProfileManager.isAllowedRedditHeadlessUrl("https://evil.example/search.json"))
     }
 }
