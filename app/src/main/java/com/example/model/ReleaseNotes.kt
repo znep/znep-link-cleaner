@@ -34,6 +34,24 @@ object ReleaseHistory {
 
     val RELEASES = listOf(
         ReleaseNote(
+            version = "33.0",
+            buildNumber = 33,
+            releaseDate = "December 21, 2026",
+            title = "Tiered Structured Bluesky Gift-Link Discovery (URL/Domain Index), Thread Reply & Quoted-Facet Inspection, and Relevance-Ranked Shortener Hardening",
+            userPrompt = "I have a failure example on the Bluesky lookup. There is a gift link for https://www.bloomberg.com/news/features/2026-12-21/private-equity-s-zombie-crisis-is-coming-for-cyber-security in https://bsky.app/profile/brendanballou.bsky.social/post/3n56owi2guc24 that isn't found even with an authenticated search. Why and what are the options for fixing? [Selected: Full upgrade: structured API, replies, and token hardening; Not sure / check all cases; accessToken (standard Bloomberg gift param)]",
+            highlights = listOf(
+                "Replaced brittle plain-text Bluesky q= queries with a 5-tier early-exit ATProto searchPosts waterfall: canonical article URL lookup (hitting Bluesky's URL-normalized link/card index), structured domain= + compact high-signal keywords (no rigid 'gift' word or stop-word requirement), structured domain= + 'gift' sweep, inline domain:<host> recent sweep (limit=100 with timezone-safe publication-date since= scoping), and official gift shortener domain fallback (e.g., bloom.bg, nyti.ms)",
+                "Added bounded Bluesky thread reply & parent inspection via app.bsky.feed.getPostThread (up to 4 top matching discussion threads, depth=6, parentHeight=3) so gift links shared in author self-replies, commenter replies, or parent posts are automatically discovered",
+                "Expanded Bluesky post JSON parsing to extract inline link facets and text inside quoted posts plus nested app.bsky.embed.recordWithMedia#view (embed.record.record) structures, while preserving active discussion posts for thread inspection",
+                "Hardened official gift shortener expansion (raising per-source cap to 8 with request deduplication and relevance-prioritized ordering so article-matching/gift-signaling shortlinks expand before unrelated domain posts), added access_token alongside accessToken for Bloomberg while continuing to strip sref/embedded-checkout trackers, and upgraded the Bluesky Web handoff link to use Bluesky's structured domain: operator",
+                "Surfaced inspected thread counts and up to 10 HTTP trace lines in the Bluesky scan status chip and diagnostic dialog, backed by new Robolectric unit tests covering the exact Bloomberg 2026-12-21 scenario"
+            ),
+            technicalDetails = listOf(
+                "Upgraded GiftLinkDiscoveryEngine.kt with buildBlueskySearchQueries, buildBlueskySearchEndpoint, selectBlueskyThreadsToInspect, parseBlueskyThreadJson, nested recordWithMedia/quoted-facet extraction, and prioritizeMentionsForMatching",
+                "Updated GiftPublisherRegistry.kt (stop-word filtering, extractCanonicalUrl, extractUrlDateHint, Bloomberg access_token variant, domain: Bluesky Web handoff), GiftLinkModels.kt (inspectedThreadsCount), GiftLinkRecoverySection.kt (thread diagnostics + 10-line trace display), ExampleRobolectricTest.kt, ReleaseNotes.kt, README.md, CHANGELOG.md, download_portal/index.html, and download_portal/repo.html; bumped versionCode to 33 / versionName to 33.0"
+            )
+        ),
+        ReleaseNote(
             version = "32.0",
             buildNumber = 32,
             releaseDate = "December 20, 2026",

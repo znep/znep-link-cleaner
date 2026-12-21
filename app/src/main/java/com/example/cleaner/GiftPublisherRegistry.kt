@@ -19,12 +19,19 @@ import java.nio.charset.StandardCharsets
 object GiftPublisherRegistry {
 
     private val NON_ALNUM_REGEX = Regex("""[^a-z0-9]+""")
+    private val URL_ISO_DATE_REGEX = Regex("""/(20\d{2})[-/](\d{2})[-/](\d{2})(?:/|$)""")
     private val GENERIC_PATH_TOKENS = setOf(
         "news", "articles", "article", "story", "stories", "content", "world", "us", "uk",
         "business", "technology", "tech", "politics", "opinion", "markets", "science", "health",
         "culture", "lifestyle", "sports", "magazine", "interactive", "live", "briefing",
         "finance", "economy", "climate", "international", "national", "local", "metro",
-        "style", "arts", "books", "food", "travel", "well", "athletic", "html", "htm", "www"
+        "style", "arts", "books", "food", "travel", "well", "athletic", "html", "htm", "www",
+        "features", "feature", "special", "report", "reports", "the", "and", "for", "with",
+        "from", "that", "this", "are", "was", "were", "into", "over", "about", "after",
+        "before", "under", "coming", "will", "have", "has", "how", "why", "what", "who",
+        "not", "but", "you", "your", "its", "our", "out", "can", "all", "new", "now",
+        "more", "most", "some", "than", "then", "they", "their", "them", "when", "where",
+        "which", "while", "his", "her", "she"
     )
 
     val PROFILES: List<GiftPublisherProfile> = listOf(
@@ -71,7 +78,7 @@ object GiftPublisherRegistry {
         GiftPublisherProfile(
             baseDomain = "bloomberg.com",
             displayName = "Bloomberg",
-            giftQueryParams = setOf("accesstoken", "gift", "gift_token"),
+            giftQueryParams = setOf("accesstoken", "access_token", "gift", "gift_token"),
             giftShortenerDomains = setOf("bloom.bg"),
             primarySearchToken = "accessToken"
         ),
@@ -360,6 +367,41 @@ object GiftPublisherRegistry {
     }
 
     /**
+     * Strips query parameters and fragments from [url] to produce a clean canonical URL suitable
+     * for Bluesky's URL-normalized search index (`q=<canonicalUrl>`).
+     */
+    fun extractCanonicalUrl(url: String): String {
+        val trimmed = url.trim()
+        return try {
+            val parsed = URI(trimmed)
+            val scheme = parsed.scheme?.lowercase()?.takeIf { it == "http" || it == "https" } ?: return trimmed
+            val authority = parsed.rawAuthority?.takeIf { it.isNotBlank() } ?: return trimmed
+            val path = parsed.rawPath.orEmpty()
+            "$scheme://$authority$path"
+        } catch (_: Exception) {
+            trimmed.substringBefore('?').substringBefore('#')
+        }
+    }
+
+    /**
+     * Extracts a `YYYY-MM-DD` publication date hint from common news URL path patterns
+     * (e.g., `/news/features/2026-12-21/...` or `/2026/04/12/...`), or returns null if absent.
+     */
+    fun extractUrlDateHint(url: String): String? {
+        val path = try {
+            URI(url.trim()).rawPath.orEmpty()
+        } catch (_: Exception) {
+            url.substringAfter("://", url).substringAfter("/", "").substringBefore("?")
+        }
+        val match = URL_ISO_DATE_REGEX.find(path) ?: return null
+        val year = match.groupValues[1].toIntOrNull() ?: return null
+        val month = match.groupValues[2].toIntOrNull() ?: return null
+        val day = match.groupValues[3].toIntOrNull() ?: return null
+        if (year !in 2000..2100 || month !in 1..12 || day !in 1..31) return null
+        return "%04d-%02d-%02d".format(year, month, day)
+    }
+
+    /**
      * Builds zero-key, pre-encoded one-tap browser search links for Bluesky Web, Google, and DuckDuckGo.
      */
     fun buildWebSearchHandoffLinks(
@@ -375,11 +417,18 @@ object GiftPublisherRegistry {
             else -> profile.baseDomain
         }
 
+        // Use Bluesky's structured `domain:` operator with 2-3 high-signal keywords (no brittle
+        // mandatory "gift" word or plain-text domain match that fails on link cards).
         val bskyQuery = buildString {
-            append(profile.baseDomain)
-            append(" ")
-            append(if (keywords.isNotEmpty()) keywords.take(4).joinToString(" ") else phrase)
-            append(" gift")
+            append("domain:${profile.baseDomain}")
+            val compactTerms = keywords.take(3)
+            if (compactTerms.isNotEmpty()) {
+                append(" ")
+                append(compactTerms.joinToString(" "))
+            } else if (phrase != profile.baseDomain) {
+                append(" ")
+                append(phrase)
+            }
         }.trim()
 
         val webQuery = buildString {

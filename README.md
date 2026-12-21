@@ -1,4 +1,4 @@
-# ZnepLinkCleaner (`com.znep.linkcleaner`) — v32.0 (Build 32)
+# ZnepLinkCleaner (`com.znep.linkcleaner`) — v33.0 (Build 33)
 
 > **[ VIBE-CODED PROOF OF CONCEPT ]**
 > **ZnepLinkCleaner** is a 100% vibe-coded proof of concept Android application and web portal ([https://linkcleaner.znep.com](https://linkcleaner.znep.com)) with public source & prompt-tracked Git history at **[https://github.com/znep/znep-link-cleaner](https://github.com/znep/znep-link-cleaner)**. Built iteratively through natural-language prompts in Google AI Studio, every prompt that modified the application and its corresponding changes are permanently recorded in each separate Git commit message, this `README.md`, `CHANGELOG.md`, `ReleaseNotes.kt`, the in-app **Protection / Rules** tab, and on the public web portal (`index.html` & `repo.html`).
@@ -14,14 +14,24 @@
 ---
 
 ## Standing Maintenance Rules (Mandatory)
-1. **Always Include Full Release History & Prompts**: Every modification to the app must add a new version entry to `ReleaseNotes.kt`, `README.md`, `CHANGELOG.md`, `download_portal/index.html`, and `download_portal/repo.html`, including the exact `userPrompt` that triggered the change, while preserving all prior releases (`v1.0.0` – `v32.0`+).
+1. **Always Include Full Release History & Prompts**: Every modification to the app must add a new version entry to `ReleaseNotes.kt`, `README.md`, `CHANGELOG.md`, `download_portal/index.html`, and `download_portal/repo.html`, including the exact `userPrompt` that triggered the change, while preserving all prior releases (`v1.0.0` – `v33.0`+).
 2. **Preserve Vibe-Coded Proof of Concept Messaging**: Maintain clear messaging in the app, GitHub repository, and web portal that this project is a vibe-coded proof of concept.
 3. **Host Public Web Portal on GitHub Pages (Zero-Token GitHub Actions)**: Serve `https://linkcleaner.znep.com` directly via GitHub Pages and GitHub Releases automated by `.github/workflows/release-and-pages.yml` (no local container web server or container PAT), with the portal APK download linking directly to `ZnepLinkCleaner-v<version>.apk`.
 4. **Public GitHub Repo (`https://github.com/znep/znep-link-cleaner`) & Automated Prompt-Tracked Releases**: Pushing `main` triggers GitHub Actions to auto-extract the latest `User Prompt:` and `Changes:` from `ReleaseNotes.kt`, create the annotated `v<version>` tag, compile and upload `ZnepLinkCleaner-v<version>.apk`, `ZnepLinkCleaner.bundle`, `ZnepLinkCleaner-git.zip`, and `ZnepLinkCleaner-v<version>-source.zip` to GitHub Releases, refresh `git_commits.json`, and deploy `https://linkcleaner.znep.com`.
 
 ---
 
-## Complete Release Notes & Vibe-Coding Prompt History (`v1.0.0` – `v32.0`)
+## Complete Release Notes & Vibe-Coding Prompt History (`v1.0.0` – `v33.0`)
+
+### `v33.0` (Build 33) — December 21, 2026
+**Tiered Structured Bluesky Gift-Link Discovery (URL/Domain Index), Thread Reply & Quoted-Facet Inspection, and Relevance-Ranked Shortener Hardening**
+- **User Prompt**:
+  > *"I have a failure example on the Bluesky lookup. There is a gift link for https://www.bloomberg.com/news/features/2026-12-21/private-equity-s-zombie-crisis-is-coming-for-cyber-security in https://bsky.app/profile/brendanballou.bsky.social/post/3n56owi2guc24 that isn't found even with an authenticated search. Why and what are the options for fixing? [Selected: Full upgrade: structured API, replies, and token hardening; Not sure / check all cases; accessToken (standard Bloomberg gift param)]"*
+- **Changes**:
+  - Replaced brittle plain-text Bluesky `q=` queries with a 5-tier early-exit ATProto `searchPosts` waterfall: canonical article URL lookup (hitting Bluesky's URL-normalized link/card index), structured `domain=` + compact high-signal keywords (no rigid `"gift"` word or stop-word requirement), structured `domain=` + `"gift"` sweep, inline `domain:<host>` recent sweep (`limit=100` with timezone-safe publication-date `since=` scoping), and official gift shortener domain fallback (`bloom.bg`, `nyti.ms`, etc.).
+  - Added bounded Bluesky thread reply & parent inspection via `app.bsky.feed.getPostThread` (up to 4 top matching discussion threads, `depth=6`, `parentHeight=3`) so gift links shared in author self-replies, commenter replies, or parent posts are automatically discovered.
+  - Expanded Bluesky post JSON parsing to extract inline link facets and text inside quoted posts plus nested `app.bsky.embed.recordWithMedia#view` (`embed.record.record`) structures, while preserving active discussion posts for thread inspection.
+  - Hardened official gift shortener expansion (raising per-source cap to 8 with deduplication and relevance-prioritized ordering), added `access_token` alongside `accessToken` for Bloomberg while continuing to strip `sref` / `embedded-checkout` trackers, upgraded the `Bluesky Web` handoff link to use `domain:<publisher>`, and surfaced inspected thread counts + 10-line HTTP traces in the scan diagnostic modal.
 
 ### `v32.0` (Build 32) — December 20, 2026
 **MIT-0 (MIT No Attribution) Open-Source License, AI-Authorship Provenance & ZnepLinkCleaner Brand Reservation Notice**

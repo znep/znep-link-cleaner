@@ -18,6 +18,8 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.net.URLEncoder
 import java.nio.charset.StandardCharsets
+import java.util.Calendar
+import java.util.TimeZone
 import java.util.concurrent.TimeUnit
 
 /**
@@ -38,21 +40,26 @@ import java.util.concurrent.TimeUnit
  */
 object GiftLinkDiscoveryEngine {
 
-    private const val MAX_API_JSON_BYTES = 256 * 1024L
+    private const val MAX_API_JSON_BYTES = 384 * 1024L
     private const val MAX_VERIFY_HTML_BYTES = 320 * 1024L
     private const val MAX_LIVE_VERIFICATIONS = 3
-    private const val MAX_SHORTENER_EXPANSIONS_PER_SOURCE = 4
+    private const val MAX_SHORTENER_EXPANSIONS_PER_SOURCE = 8
+    private const val MAX_BLUESKY_THREADS_TO_INSPECT = 4
     private const val MAX_REDDIT_THREADS_TO_INSPECT = 3
 
     private const val BROWSER_USER_AGENT =
         "Mozilla/5.0 (Linux; Android 14; Mobile) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Mobile Safari/537.36"
 
     private const val REDDIT_USER_AGENT =
-        "android:com.znep.linkcleaner:v28.0 (gift-link-discovery)"
+        "android:com.znep.linkcleaner:v33.0 (gift-link-discovery)"
 
     private val URL_EXTRACT_REGEX = Regex(
         """https?://[^\s<>"'\)\]\},;]+""",
         RegexOption.IGNORE_CASE
+    )
+
+    private val GIFT_SIGNAL_WORDS = listOf(
+        "gift", "unlocked", "free link", "free read", "no paywall", "paywall-free", "shared article"
     )
 
     private val EXPIRED_GIFT_MARKERS = listOf(
@@ -88,7 +95,19 @@ object GiftLinkDiscoveryEngine {
         val authorLabel: String,
         val sourcePostUrl: String,
         val postedAtDisplay: String? = null,
-        val postSnippet: String? = null
+        val postSnippet: String? = null,
+        val postAtUri: String? = null,
+        val replyCount: Int = 0,
+        val hasParentReply: Boolean = false,
+        val embedTitle: String? = null
+    )
+
+    internal data class BlueskySearchQuerySpec(
+        val q: String,
+        val domain: String? = null,
+        val since: String? = null,
+        val limit: Int = 50,
+        val stageLabel: String
     )
 
     data class DiscoveryOutcome(
@@ -177,8 +196,149 @@ object GiftLinkDiscoveryEngine {
     }
 
     // ─────────────────────────────────────────────────────────────────────────────
-    // Source 1: Bluesky (`app.bsky.feed.searchPosts`)
+    // Source 1: Bluesky (`app.bsky.feed.searchPosts` + `app.bsky.feed.getPostThread`)
     // ─────────────────────────────────────────────────────────────────────────────
+
+    /**
+     * Builds tiered, structured ATProto `searchPosts` query specs that avoid wildcard `q=*`
+     * rejections and brittle plain-text domain/slug matching:
+     *  1) Canonical article URL lookup (`q=<canonicalUrl>`) — hits Bluesky's URL-normalized index
+     *  2) Structured `domain=<baseDomain>` + 2–3 high-signal keywords (no rigid `"gift"` word)
+     *  3) Structured `domain=<baseDomain>` + `q=gift` (catches `"Gift link:"` posts with no headline)
+     *  4) Inline `q=domain:<baseDomain>` recent sweep (`limit=100`, optional `since=` date window)
+     *  5) Official gift shortener fallback (`domain=<shortener>`, e.g., `bloom.bg`, `nyti.ms`)
+     */
+    internal fun buildBlueskySearchQueries(
+        targetUrl: String,
+        profile: GiftPublisherProfile,
+        detectedTitle: String?
+    ): List<BlueskySearchQuerySpec> {
+        val canonicalUrl = GiftPublisherRegistry.extractCanonicalUrl(targetUrl)
+        val keywords = GiftPublisherRegistry.extractQueryKeywords(targetUrl, detectedTitle, maxWords = 5)
+        val dateHint = GiftPublisherRegistry.extractUrlDateHint(targetUrl)
+        val sinceHint = dateHint?.let { shiftIsoDateBackDays(it, days = 1) }
+
+        val specs = mutableListOf<BlueskySearchQuerySpec>()
+
+        if (canonicalUrl.startsWith("http://", ignoreCase = true) ||
+            canonicalUrl.startsWith("https://", ignoreCase = true)
+        ) {
+            specs.add(
+                BlueskySearchQuerySpec(
+                    q = canonicalUrl,
+                    limit = 50,
+                    stageLabel = "url"
+                )
+            )
+        }
+
+        if (keywords.isNotEmpty()) {
+            specs.add(
+                BlueskySearchQuerySpec(
+                    q = keywords.take(3).joinToString(" "),
+                    domain = profile.baseDomain,
+                    limit = 50,
+                    stageLabel = "domain_keywords"
+                )
+            )
+        }
+
+        specs.add(
+            BlueskySearchQuerySpec(
+                q = "gift",
+                domain = profile.baseDomain,
+                limit = 50,
+                stageLabel = "domain_gift"
+            )
+        )
+
+        specs.add(
+            BlueskySearchQuerySpec(
+                q = "domain:${profile.baseDomain}",
+                since = sinceHint,
+                limit = 100,
+                stageLabel = "domain_recent"
+            )
+        )
+
+        val primaryShortener = profile.giftShortenerDomains.firstOrNull()
+        if (!primaryShortener.isNullOrBlank()) {
+            val shortenerQuery = if (keywords.isNotEmpty()) {
+                keywords.take(2).joinToString(" ")
+            } else {
+                "gift"
+            }
+            specs.add(
+                BlueskySearchQuerySpec(
+                    q = shortenerQuery,
+                    domain = primaryShortener,
+                    limit = 25,
+                    stageLabel = "shortener_domain"
+                )
+            )
+        }
+
+        return specs.distinctBy { Triple(it.q.lowercase(), it.domain?.lowercase(), it.since) }
+    }
+
+    internal fun buildBlueskySearchEndpoint(baseHost: String, spec: BlueskySearchQuerySpec): String {
+        return buildString {
+            append(baseHost)
+            append("/xrpc/app.bsky.feed.searchPosts?q=")
+            append(urlEncode(spec.q))
+            append("&limit=")
+            append(spec.limit.coerceIn(1, 100))
+            append("&sort=latest")
+            if (!spec.domain.isNullOrBlank()) {
+                append("&domain=")
+                append(urlEncode(spec.domain))
+            }
+            if (!spec.since.isNullOrBlank()) {
+                append("&since=")
+                append(urlEncode(spec.since))
+            }
+        }
+    }
+
+    internal fun selectBlueskyThreadsToInspect(
+        mentions: List<RawSocialMention>,
+        targetUrl: String,
+        profile: GiftPublisherProfile,
+        detectedTitle: String?,
+        maxThreads: Int = MAX_BLUESKY_THREADS_TO_INSPECT
+    ): List<String> {
+        val keywords = GiftPublisherRegistry.extractQueryKeywords(targetUrl, detectedTitle, maxWords = 5)
+
+        val scored = mentions.mapNotNull { mention ->
+            val atUri = mention.postAtUri?.takeIf { it.startsWith("at://") } ?: return@mapNotNull null
+            val linksTargetArticle = mention.candidateUrls.any { candidate ->
+                GiftPublisherRegistry.matchesTargetArticle(candidate, targetUrl, profile)
+            }
+            val linksPublisherOrShortener = mention.candidateUrls.any { candidate ->
+                val host = UrlSecurityValidator.extractHost(candidate)
+                GiftPublisherRegistry.matchesPublisherHost(host, profile) ||
+                    GiftPublisherRegistry.isOfficialGiftShortenerFor(host, profile)
+            }
+            val textCorpus = "${mention.postSnippet.orEmpty()} ${mention.embedTitle.orEmpty()}".lowercase()
+            val keywordHits = keywords.count { kw -> kw.length >= 3 && textCorpus.contains(kw) }
+            val hasConversation = mention.replyCount > 0 || mention.hasParentReply
+
+            val priority = when {
+                linksTargetArticle && hasConversation -> 100 + mention.replyCount.coerceAtMost(50)
+                linksTargetArticle -> 70
+                linksPublisherOrShortener && keywordHits >= 2 && hasConversation -> 60 + keywordHits * 5
+                keywordHits >= 2 && hasConversation -> 45 + keywordHits * 5
+                else -> 0
+            }
+            if (priority > 0) atUri to priority else null
+        }
+
+        return scored
+            .sortedByDescending { it.second }
+            .map { it.first }
+            .distinct()
+            .take(maxThreads)
+    }
 
     private suspend fun searchBluesky(
         targetUrl: String,
@@ -189,51 +349,32 @@ object GiftLinkDiscoveryEngine {
         val startMs = System.currentTimeMillis()
         val traces = mutableListOf<NetworkTraceEntry>()
         val category = "GIFT:BLUESKY"
-
-        val slug = GiftPublisherRegistry.extractSearchSlugOrId(targetUrl)
-        val keywords = GiftPublisherRegistry.extractQueryKeywords(targetUrl, detectedTitle, maxWords = 4)
-        val queries = buildList {
-            if (slug.length >= 10) {
-                add("${profile.baseDomain} $slug")
-            }
-            if (keywords.isNotEmpty()) {
-                add("${profile.baseDomain} ${keywords.joinToString(" ")} gift")
-            }
-            if (isEmpty()) {
-                add("${profile.baseDomain} ${profile.primarySearchToken}")
-            }
-        }.distinct().take(2)
+        val querySpecs = buildBlueskySearchQueries(targetUrl, profile, detectedTitle)
 
         return try {
             var accessJwt = jwtProvider?.invoke(false)
             val usedAuth = !accessJwt.isNullOrBlank()
-            val allMentions = mutableListOf<RawSocialMention>()
+            val mentionsByKey = LinkedHashMap<String, RawSocialMention>()
+            val shortenerCache = HashMap<String, String>()
             var lastHttpCode: Int? = null
             var hitAuthBlock = false
             var hitRateLimit = false
+            var inspectedThreads = 0
 
-            for (query in queries) {
-                val baseHost = if (!accessJwt.isNullOrBlank()) {
-                    "https://bsky.social"
-                } else {
-                    "https://public.api.bsky.app"
-                }
-                val endpoint = "$baseHost/xrpc/app.bsky.feed.searchPosts?q=${urlEncode(query)}&limit=25&sort=latest"
+            suspend fun fetchBluesky(url: String): FetchPayload {
                 var resp = fetchJsonOrHtml(
-                    url = endpoint,
+                    url = url,
                     maxBytes = MAX_API_JSON_BYTES,
                     bearerToken = accessJwt,
                     userAgent = BROWSER_USER_AGENT,
                     traceCategory = category,
                     traces = traces
                 )
-
-                // Retry once with refreshed JWT if an authenticated session expired
                 if (resp.code == 401 && jwtProvider != null && usedAuth) {
                     accessJwt = jwtProvider.invoke(true)
                     if (!accessJwt.isNullOrBlank()) {
                         resp = fetchJsonOrHtml(
-                            url = endpoint,
+                            url = url,
                             maxBytes = MAX_API_JSON_BYTES,
                             bearerToken = accessJwt,
                             userAgent = BROWSER_USER_AGENT,
@@ -242,12 +383,34 @@ object GiftLinkDiscoveryEngine {
                         )
                     }
                 }
+                return resp
+            }
 
+            fun mergeMentions(incoming: List<RawSocialMention>) {
+                for (m in incoming) {
+                    val key = m.postAtUri?.takeIf { it.isNotBlank() }
+                        ?: "${m.sourcePostUrl}#${m.candidateUrls.firstOrNull().orEmpty()}"
+                    if (!mentionsByKey.containsKey(key)) {
+                        mentionsByKey[key] = m
+                    }
+                }
+            }
+
+            val baseHost = if (!accessJwt.isNullOrBlank()) {
+                "https://bsky.social"
+            } else {
+                "https://public.api.bsky.app"
+            }
+
+            // Stage 1: Tiered structured searchPosts queries (early exit on first matched gift)
+            for (spec in querySpecs) {
+                val endpoint = buildBlueskySearchEndpoint(baseHost, spec)
+                val resp = fetchBluesky(endpoint)
                 lastHttpCode = resp.code.takeIf { it > 0 } ?: lastHttpCode
 
                 when (resp.code) {
                     200 -> {
-                        allMentions.addAll(parseBlueskyPostsJson(resp.body))
+                        mergeMentions(parseBlueskyPostsJson(resp.body))
                     }
                     401, 403 -> {
                         hitAuthBlock = true
@@ -259,78 +422,103 @@ object GiftLinkDiscoveryEngine {
                     }
                 }
 
-                // Stop early if first query already yielded matching gift links
-                val quickMatches = matchMentionsToGiftCandidates(allMentions, targetUrl, profile, traces, category)
+                val quickMatches = matchMentionsToGiftCandidates(
+                    mentions = mentionsByKey.values.toList(),
+                    targetUrl = targetUrl,
+                    profile = profile,
+                    traces = traces,
+                    traceCategory = category,
+                    detectedTitle = detectedTitle,
+                    shortenerCache = shortenerCache
+                )
                 if (quickMatches.isNotEmpty()) {
-                    val durationMs = System.currentTimeMillis() - startMs
-                    return GiftSourceReport(
-                        platform = GiftSourcePlatform.BLUESKY,
-                        status = GiftSourceScanStatus.FOUND,
-                        shortStatusLabel = "${quickMatches.size} GIFT · ${allMentions.size} POSTS",
-                        detail = "Found ${quickMatches.size} gift link(s) across ${allMentions.size} Bluesky post(s)",
-                        scannedPostsCount = allMentions.size,
-                        matchedGiftCount = quickMatches.size,
-                        durationMs = durationMs,
-                        httpStatusCode = 200,
-                        usedAuthenticatedSession = usedAuth,
-                        traceEntries = traces.toList()
+                    return buildBlueskyReport(
+                        matched = quickMatches,
+                        scannedPosts = mentionsByKey.size,
+                        inspectedThreads = inspectedThreads,
+                        durationMs = System.currentTimeMillis() - startMs,
+                        lastHttpCode = 200,
+                        usedAuth = usedAuth,
+                        hitAuthBlock = false,
+                        hitRateLimit = false,
+                        traces = traces
                     ) to quickMatches
                 }
             }
 
-            val matched = matchMentionsToGiftCandidates(allMentions, targetUrl, profile, traces, category)
-            val durationMs = System.currentTimeMillis() - startMs
+            // Stage 2: Inspect thread replies & parents of top matching Bluesky posts
+            if (!hitAuthBlock && !hitRateLimit && mentionsByKey.isNotEmpty()) {
+                val threadUris = selectBlueskyThreadsToInspect(
+                    mentions = mentionsByKey.values.toList(),
+                    targetUrl = targetUrl,
+                    profile = profile,
+                    detectedTitle = detectedTitle
+                )
+                for (atUri in threadUris) {
+                    val threadEndpoint =
+                        "$baseHost/xrpc/app.bsky.feed.getPostThread?uri=${urlEncode(atUri)}&depth=6&parentHeight=3"
+                    val threadResp = fetchBluesky(threadEndpoint)
+                    lastHttpCode = threadResp.code.takeIf { it > 0 } ?: lastHttpCode
+                    inspectedThreads++
 
-            val report = when {
-                matched.isNotEmpty() -> GiftSourceReport(
-                    platform = GiftSourcePlatform.BLUESKY,
-                    status = GiftSourceScanStatus.FOUND,
-                    shortStatusLabel = "${matched.size} GIFT · ${allMentions.size} POSTS",
-                    detail = "Found ${matched.size} gift link(s) across ${allMentions.size} Bluesky post(s)",
-                    scannedPostsCount = allMentions.size,
-                    matchedGiftCount = matched.size,
-                    durationMs = durationMs,
-                    httpStatusCode = lastHttpCode,
-                    usedAuthenticatedSession = usedAuth,
-                    traceEntries = traces.toList()
-                )
-                hitAuthBlock -> GiftSourceReport(
-                    platform = GiftSourcePlatform.BLUESKY,
-                    status = GiftSourceScanStatus.AUTH_REQUIRED,
-                    shortStatusLabel = "HTTP ${lastHttpCode ?: 403} · LOGIN / WEB",
-                    detail = if (usedAuth) {
-                        "Bluesky rejected the saved App Password (HTTP ${lastHttpCode ?: 401}). Update credentials in Protection or use Bluesky Web below."
-                    } else {
-                        "Bluesky blocked unauthenticated search (HTTP ${lastHttpCode ?: 403}). Use Bluesky Web below or add an optional App Password in Protection."
-                    },
-                    scannedPostsCount = allMentions.size,
-                    durationMs = durationMs,
-                    httpStatusCode = lastHttpCode,
-                    usedAuthenticatedSession = usedAuth,
-                    traceEntries = traces.toList()
-                )
-                hitRateLimit -> GiftSourceReport(
-                    platform = GiftSourcePlatform.BLUESKY,
-                    status = GiftSourceScanStatus.RATE_LIMITED,
-                    shortStatusLabel = "HTTP 429 · RATE LIMIT",
-                    detail = "Bluesky temporarily rate-limited search — tap Bluesky Web below to search in browser.",
-                    durationMs = durationMs,
-                    httpStatusCode = 429,
-                    usedAuthenticatedSession = usedAuth,
-                    traceEntries = traces.toList()
-                )
-                else -> GiftSourceReport(
-                    platform = GiftSourcePlatform.BLUESKY,
-                    status = GiftSourceScanStatus.NONE_FOUND,
-                    shortStatusLabel = "0 GIFTS · ${allMentions.size} POSTS",
-                    detail = "Scanned ${allMentions.size} Bluesky post(s); no gift link matched this exact article.",
-                    scannedPostsCount = allMentions.size,
-                    durationMs = durationMs,
-                    httpStatusCode = lastHttpCode,
-                    usedAuthenticatedSession = usedAuth,
-                    traceEntries = traces.toList()
-                )
+                    when (threadResp.code) {
+                        200 -> {
+                            mergeMentions(parseBlueskyThreadJson(threadResp.body))
+                            val threadMatches = matchMentionsToGiftCandidates(
+                                mentions = mentionsByKey.values.toList(),
+                                targetUrl = targetUrl,
+                                profile = profile,
+                                traces = traces,
+                                traceCategory = category,
+                                detectedTitle = detectedTitle,
+                                shortenerCache = shortenerCache
+                            )
+                            if (threadMatches.isNotEmpty()) {
+                                return buildBlueskyReport(
+                                    matched = threadMatches,
+                                    scannedPosts = mentionsByKey.size,
+                                    inspectedThreads = inspectedThreads,
+                                    durationMs = System.currentTimeMillis() - startMs,
+                                    lastHttpCode = 200,
+                                    usedAuth = usedAuth,
+                                    hitAuthBlock = false,
+                                    hitRateLimit = false,
+                                    traces = traces
+                                ) to threadMatches
+                            }
+                        }
+                        401, 403 -> {
+                            hitAuthBlock = true
+                            break
+                        }
+                        429 -> {
+                            hitRateLimit = true
+                            break
+                        }
+                    }
+                }
             }
+
+            val matched = matchMentionsToGiftCandidates(
+                mentions = mentionsByKey.values.toList(),
+                targetUrl = targetUrl,
+                profile = profile,
+                traces = traces,
+                traceCategory = category,
+                detectedTitle = detectedTitle,
+                shortenerCache = shortenerCache
+            )
+            val report = buildBlueskyReport(
+                matched = matched,
+                scannedPosts = mentionsByKey.size,
+                inspectedThreads = inspectedThreads,
+                durationMs = System.currentTimeMillis() - startMs,
+                lastHttpCode = lastHttpCode,
+                usedAuth = usedAuth,
+                hitAuthBlock = hitAuthBlock,
+                hitRateLimit = hitRateLimit,
+                traces = traces
+            )
             report to matched
         } catch (e: Exception) {
             val durationMs = System.currentTimeMillis() - startMs
@@ -342,6 +530,76 @@ object GiftLinkDiscoveryEngine {
                 durationMs = durationMs,
                 traceEntries = traces.toList()
             ) to emptyList()
+        }
+    }
+
+    private fun buildBlueskyReport(
+        matched: List<GiftLinkCandidate>,
+        scannedPosts: Int,
+        inspectedThreads: Int,
+        durationMs: Long,
+        lastHttpCode: Int?,
+        usedAuth: Boolean,
+        hitAuthBlock: Boolean,
+        hitRateLimit: Boolean,
+        traces: List<NetworkTraceEntry>
+    ): GiftSourceReport {
+        val threadLabelSuffix = if (inspectedThreads > 0) " · ${inspectedThreads}T" else ""
+        val threadDetailSuffix = if (inspectedThreads > 0) " and $inspectedThreads thread(s)" else ""
+        return when {
+            matched.isNotEmpty() -> GiftSourceReport(
+                platform = GiftSourcePlatform.BLUESKY,
+                status = GiftSourceScanStatus.FOUND,
+                shortStatusLabel = "${matched.size} GIFT · $scannedPosts POSTS$threadLabelSuffix",
+                detail = "Found ${matched.size} gift link(s) across $scannedPosts Bluesky post(s)$threadDetailSuffix",
+                scannedPostsCount = scannedPosts,
+                matchedGiftCount = matched.size,
+                inspectedThreadsCount = inspectedThreads,
+                durationMs = durationMs,
+                httpStatusCode = lastHttpCode,
+                usedAuthenticatedSession = usedAuth,
+                traceEntries = traces.toList()
+            )
+            hitAuthBlock -> GiftSourceReport(
+                platform = GiftSourcePlatform.BLUESKY,
+                status = GiftSourceScanStatus.AUTH_REQUIRED,
+                shortStatusLabel = "HTTP ${lastHttpCode ?: 403} · LOGIN / WEB",
+                detail = if (usedAuth) {
+                    "Bluesky rejected the saved App Password (HTTP ${lastHttpCode ?: 401}). Update credentials in Protection or use Bluesky Web below."
+                } else {
+                    "Bluesky blocked unauthenticated search (HTTP ${lastHttpCode ?: 403}). Use Bluesky Web below or add an optional App Password in Protection."
+                },
+                scannedPostsCount = scannedPosts,
+                inspectedThreadsCount = inspectedThreads,
+                durationMs = durationMs,
+                httpStatusCode = lastHttpCode,
+                usedAuthenticatedSession = usedAuth,
+                traceEntries = traces.toList()
+            )
+            hitRateLimit -> GiftSourceReport(
+                platform = GiftSourcePlatform.BLUESKY,
+                status = GiftSourceScanStatus.RATE_LIMITED,
+                shortStatusLabel = "HTTP 429 · RATE LIMIT",
+                detail = "Bluesky temporarily rate-limited search — tap Bluesky Web below to search in browser.",
+                scannedPostsCount = scannedPosts,
+                inspectedThreadsCount = inspectedThreads,
+                durationMs = durationMs,
+                httpStatusCode = 429,
+                usedAuthenticatedSession = usedAuth,
+                traceEntries = traces.toList()
+            )
+            else -> GiftSourceReport(
+                platform = GiftSourcePlatform.BLUESKY,
+                status = GiftSourceScanStatus.NONE_FOUND,
+                shortStatusLabel = "0 GIFTS · $scannedPosts POSTS$threadLabelSuffix",
+                detail = "Scanned $scannedPosts Bluesky post(s)$threadDetailSuffix; no gift link matched this exact article.",
+                scannedPostsCount = scannedPosts,
+                inspectedThreadsCount = inspectedThreads,
+                durationMs = durationMs,
+                httpStatusCode = lastHttpCode,
+                usedAuthenticatedSession = usedAuth,
+                traceEntries = traces.toList()
+            )
         }
     }
 
@@ -560,29 +818,60 @@ object GiftLinkDiscoveryEngine {
     // Candidate Filtering, Official Shortener Resolution & Tracker Cleaning
     // ─────────────────────────────────────────────────────────────────────────────
 
+    internal fun prioritizeMentionsForMatching(
+        mentions: List<RawSocialMention>,
+        targetUrl: String,
+        profile: GiftPublisherProfile,
+        detectedTitle: String?
+    ): List<RawSocialMention> {
+        val keywords = GiftPublisherRegistry.extractQueryKeywords(targetUrl, detectedTitle, maxWords = 5)
+        return mentions.sortedByDescending { mention ->
+            val hasDirectTargetMatch = mention.candidateUrls.any {
+                GiftPublisherRegistry.matchesTargetArticle(it, targetUrl, profile)
+            }
+            val hasShortener = mention.candidateUrls.any {
+                GiftPublisherRegistry.isOfficialGiftShortenerFor(UrlSecurityValidator.extractHost(it), profile)
+            }
+            val textCorpus = "${mention.postSnippet.orEmpty()} ${mention.embedTitle.orEmpty()}".lowercase()
+            val keywordHits = keywords.count { kw -> kw.length >= 3 && textCorpus.contains(kw) }
+            val hasGiftSignal = GIFT_SIGNAL_WORDS.any { textCorpus.contains(it) }
+
+            when {
+                hasDirectTargetMatch -> 100
+                hasShortener && (keywordHits > 0 || hasGiftSignal) -> 50 + keywordHits * 10 + if (hasGiftSignal) 5 else 0
+                hasShortener -> 20
+                else -> 0
+            }
+        }
+    }
+
     private fun matchMentionsToGiftCandidates(
         mentions: List<RawSocialMention>,
         targetUrl: String,
         profile: GiftPublisherProfile,
         traces: MutableList<NetworkTraceEntry>,
-        traceCategory: String
+        traceCategory: String,
+        detectedTitle: String? = null,
+        shortenerCache: MutableMap<String, String> = HashMap()
     ): List<GiftLinkCandidate> {
         val candidates = mutableListOf<GiftLinkCandidate>()
         val seenGiftUrls = HashSet<String>()
-        var shortenerExpansions = 0
+        val orderedMentions = prioritizeMentionsForMatching(mentions, targetUrl, profile, detectedTitle)
 
-        for (mention in mentions) {
+        for (mention in orderedMentions) {
             for (rawCandidate in mention.candidateUrls) {
                 val cleanedRaw = rawCandidate.trim().trimEnd('.', ',', ')', ']', '>', '"', '\'')
                 if (!UrlSecurityValidator.isSafeHttpUrl(cleanedRaw)) continue
 
                 val host = UrlSecurityValidator.extractHost(cleanedRaw)
-                val resolvedUrl = if (
-                    GiftPublisherRegistry.isOfficialGiftShortenerFor(host, profile) &&
-                    shortenerExpansions < MAX_SHORTENER_EXPANSIONS_PER_SOURCE
-                ) {
-                    shortenerExpansions++
-                    expandOfficialGiftShortener(cleanedRaw, traces, traceCategory) ?: cleanedRaw
+                val resolvedUrl = if (GiftPublisherRegistry.isOfficialGiftShortenerFor(host, profile)) {
+                    shortenerCache[cleanedRaw] ?: if (shortenerCache.size < MAX_SHORTENER_EXPANSIONS_PER_SOURCE) {
+                        val expanded = expandOfficialGiftShortener(cleanedRaw, traces, traceCategory) ?: cleanedRaw
+                        shortenerCache[cleanedRaw] = expanded
+                        expanded
+                    } else {
+                        cleanedRaw
+                    }
                 } else {
                     cleanedRaw
                 }
@@ -590,7 +879,7 @@ object GiftLinkDiscoveryEngine {
                 val giftSignature = GiftPublisherRegistry.detectGiftSignature(resolvedUrl, profile) ?: continue
                 if (!GiftPublisherRegistry.matchesTargetArticle(resolvedUrl, targetUrl, profile)) continue
 
-                // Clean tracking params (smid, reflink, utm_*, sref, etc.) while preserving the gift token
+                // Clean tracking params (smid, reflink, sref, etc.) while preserving the gift token
                 val cleanedGiftUrl = LinkCleaner.cleanSingleUrl(
                     rawUrl = resolvedUrl,
                     keepAmazonAffiliate = false,
@@ -610,7 +899,7 @@ object GiftLinkDiscoveryEngine {
                             authorLabel = mention.authorLabel,
                             sourcePostUrl = mention.sourcePostUrl,
                             postedAtDisplay = mention.postedAtDisplay,
-                            postSnippet = mention.postSnippet,
+                            postSnippet = mention.postSnippet ?: mention.embedTitle,
                             publisherName = profile.displayName,
                             giftParamMatched = verifiedSignature,
                             validationStatus = GiftValidationStatus.CHECKING,
@@ -797,53 +1086,7 @@ object GiftLinkDiscoveryEngine {
 
             for (i in 0 until posts.length()) {
                 val post = posts.optJSONObject(i) ?: continue
-                val authorObj = post.optJSONObject("author")
-                val handle = authorObj?.optString("handle", "").orEmpty().trim()
-                val uri = post.optString("uri", "").trim()
-                val rkey = uri.substringAfterLast('/', "")
-                val postUrl = if (handle.isNotBlank() && rkey.isNotBlank()) {
-                    "https://bsky.app/profile/$handle/post/$rkey"
-                } else {
-                    "https://bsky.app"
-                }
-
-                val record = post.optJSONObject("record")
-                val text = record?.optString("text", "").orEmpty()
-                val createdAt = record?.optString("createdAt", "").orEmpty().take(10).ifBlank { null }
-
-                val urls = LinkedHashSet<String>()
-                // 1. Rich-text facets (full untruncated link URIs!)
-                val facets = record?.optJSONArray("facets")
-                if (facets != null) {
-                    for (f in 0 until facets.length()) {
-                        val features = facets.optJSONObject(f)?.optJSONArray("features") ?: continue
-                        for (k in 0 until features.length()) {
-                            val feat = features.optJSONObject(k) ?: continue
-                            val featUri = feat.optString("uri", "").trim()
-                            if (featUri.startsWith("http", ignoreCase = true)) {
-                                urls.add(featUri)
-                            }
-                        }
-                    }
-                }
-                // 2. External link cards & quoted embeds
-                collectBlueskyEmbedUrls(post.optJSONObject("embed"), urls)
-                collectBlueskyEmbedUrls(record?.optJSONObject("embed"), urls)
-                // 3. Plain text URL fallback
-                extractUrlsFromText(text).forEach { urls.add(it) }
-
-                if (urls.isNotEmpty()) {
-                    mentions.add(
-                        RawSocialMention(
-                            candidateUrls = urls.toList(),
-                            platform = GiftSourcePlatform.BLUESKY,
-                            authorLabel = if (handle.isNotBlank()) "@$handle" else "Bluesky user",
-                            sourcePostUrl = postUrl,
-                            postedAtDisplay = createdAt,
-                            postSnippet = text.replace(Regex("""\s+"""), " ").trim().take(140).ifBlank { null }
-                        )
-                    )
-                }
+                parseBlueskyPostObject(post)?.let { mentions.add(it) }
             }
             mentions
         } catch (_: Exception) {
@@ -851,23 +1094,170 @@ object GiftLinkDiscoveryEngine {
         }
     }
 
-    private fun collectBlueskyEmbedUrls(embed: JSONObject?, out: MutableSet<String>) {
-        if (embed == null) return
+    /**
+     * Recursively parses an `app.bsky.feed.getPostThread` response, extracting mentions from the
+     * anchor post, ancestor `parent` chain, and all nested `replies[]` branches.
+     */
+    internal fun parseBlueskyThreadJson(jsonText: String): List<RawSocialMention> {
+        return try {
+            val root = JSONObject(jsonText.trim())
+            val thread = root.optJSONObject("thread") ?: return emptyList()
+            val mentions = mutableListOf<RawSocialMention>()
+            val seenUris = HashSet<String>()
+            collectBlueskyThreadNode(thread, mentions, seenUris, maxDepth = 10)
+            mentions
+        } catch (_: Exception) {
+            emptyList()
+        }
+    }
+
+    private fun collectBlueskyThreadNode(
+        node: JSONObject?,
+        out: MutableList<RawSocialMention>,
+        seenUris: MutableSet<String>,
+        maxDepth: Int
+    ) {
+        if (node == null || maxDepth <= 0) return
+        val post = node.optJSONObject("post")
+        if (post != null) {
+            val uri = post.optString("uri", "").trim()
+            val isNew = uri.isBlank() || seenUris.add(uri)
+            if (isNew) {
+                parseBlueskyPostObject(post)?.let { out.add(it) }
+            }
+        }
+        // Walk up ancestor parents (e.g., search hit was a reply and gift link is in parent post)
+        val parent = node.optJSONObject("parent")
+        if (parent != null) {
+            collectBlueskyThreadNode(parent, out, seenUris, maxDepth - 1)
+        }
+        // Walk down nested reply branches (e.g., author self-reply or commenter sharing gift link)
+        val replies = node.optJSONArray("replies")
+        if (replies != null) {
+            for (i in 0 until replies.length()) {
+                collectBlueskyThreadNode(replies.optJSONObject(i), out, seenUris, maxDepth - 1)
+            }
+        }
+    }
+
+    private fun parseBlueskyPostObject(post: JSONObject): RawSocialMention? {
+        val authorObj = post.optJSONObject("author")
+        val handle = authorObj?.optString("handle", "").orEmpty().trim()
+        val uri = post.optString("uri", "").trim()
+        val rkey = uri.substringAfterLast('/', "")
+        val postUrl = if (handle.isNotBlank() && rkey.isNotBlank()) {
+            "https://bsky.app/profile/$handle/post/$rkey"
+        } else {
+            "https://bsky.app"
+        }
+
+        val record = post.optJSONObject("record")
+        val text = record?.optString("text", "").orEmpty()
+        val createdAt = record?.optString("createdAt", "").orEmpty().take(10).ifBlank { null }
+        val replyCount = post.optInt("replyCount", 0).coerceAtLeast(0)
+        val hasParentReply = record?.optJSONObject("reply") != null
+
+        val urls = LinkedHashSet<String>()
+        // 1. Rich-text facets (full untruncated link URIs!)
+        collectBlueskyFacetUrls(record?.optJSONArray("facets"), urls)
+        // 2. External link cards, media cards & quoted embeds (including recordWithMedia + quoted facets)
+        val embedObj = post.optJSONObject("embed")
+        val recordEmbedObj = record?.optJSONObject("embed")
+        collectBlueskyEmbedUrls(embedObj, urls)
+        collectBlueskyEmbedUrls(recordEmbedObj, urls)
+        // 3. Plain text URL fallback
+        extractUrlsFromText(text).forEach { urls.add(it) }
+
+        val embedTitle = extractBlueskyEmbedTitle(embedObj)
+            ?: extractBlueskyEmbedTitle(recordEmbedObj)
+
+        // Retain posts that have extracted URLs OR active discussion threads (so Stage 2 can scan replies)
+        if (urls.isEmpty() && replyCount == 0 && !hasParentReply) {
+            return null
+        }
+
+        val snippet = text.replace(Regex("""\s+"""), " ").trim().take(140).ifBlank { embedTitle }
+        return RawSocialMention(
+            candidateUrls = urls.toList(),
+            platform = GiftSourcePlatform.BLUESKY,
+            authorLabel = if (handle.isNotBlank()) "@$handle" else "Bluesky user",
+            sourcePostUrl = postUrl,
+            postedAtDisplay = createdAt,
+            postSnippet = snippet,
+            postAtUri = uri.ifBlank { null },
+            replyCount = replyCount,
+            hasParentReply = hasParentReply,
+            embedTitle = embedTitle
+        )
+    }
+
+    private fun collectBlueskyFacetUrls(facets: JSONArray?, out: MutableSet<String>) {
+        if (facets == null) return
+        for (f in 0 until facets.length()) {
+            val features = facets.optJSONObject(f)?.optJSONArray("features") ?: continue
+            for (k in 0 until features.length()) {
+                val feat = features.optJSONObject(k) ?: continue
+                val featUri = feat.optString("uri", "").trim()
+                if (featUri.startsWith("http", ignoreCase = true)) {
+                    out.add(featUri)
+                }
+            }
+        }
+    }
+
+    private fun extractBlueskyEmbedTitle(embed: JSONObject?): String? {
+        if (embed == null) return null
+        val externalTitle = embed.optJSONObject("external")?.optString("title", "")?.trim()
+        if (!externalTitle.isNullOrBlank()) return externalTitle.take(140)
+        return extractBlueskyEmbedTitle(embed.optJSONObject("media"))
+    }
+
+    private fun collectBlueskyEmbedUrls(embed: JSONObject?, out: MutableSet<String>, depth: Int = 4) {
+        if (embed == null || depth <= 0) return
         embed.optJSONObject("external")?.optString("uri", "")?.trim()
             ?.takeIf { it.startsWith("http", ignoreCase = true) }
             ?.let { out.add(it) }
-        embed.optJSONObject("media")?.let { collectBlueskyEmbedUrls(it, out) }
-        val quotedRecord = embed.optJSONObject("record")
-        if (quotedRecord != null) {
+        embed.optJSONObject("media")?.let { collectBlueskyEmbedUrls(it, out, depth - 1) }
+
+        val quotedContainer = embed.optJSONObject("record")
+        if (quotedContainer != null) {
+            // `app.bsky.embed.recordWithMedia#view` nests the ViewRecord under `embed.record.record`
+            val quotedRecord = quotedContainer.optJSONObject("record") ?: quotedContainer
             val quotedEmbeds = quotedRecord.optJSONArray("embeds")
             if (quotedEmbeds != null) {
                 for (i in 0 until quotedEmbeds.length()) {
-                    collectBlueskyEmbedUrls(quotedEmbeds.optJSONObject(i), out)
+                    collectBlueskyEmbedUrls(quotedEmbeds.optJSONObject(i), out, depth - 1)
                 }
             }
-            quotedRecord.optJSONObject("value")?.optJSONObject("embed")?.let {
-                collectBlueskyEmbedUrls(it, out)
+            val quotedValue = quotedRecord.optJSONObject("value")
+            if (quotedValue != null) {
+                collectBlueskyFacetUrls(quotedValue.optJSONArray("facets"), out)
+                collectBlueskyEmbedUrls(quotedValue.optJSONObject("embed"), out, depth - 1)
+                extractUrlsFromText(quotedValue.optString("text", "")).forEach { out.add(it) }
             }
+        }
+    }
+
+    internal fun shiftIsoDateBackDays(isoDate: String, days: Int): String? {
+        val parts = isoDate.split('-')
+        if (parts.size != 3) return null
+        val year = parts[0].toIntOrNull() ?: return null
+        val month = parts[1].toIntOrNull() ?: return null
+        val day = parts[2].toIntOrNull() ?: return null
+        return try {
+            val cal = Calendar.getInstance(TimeZone.getTimeZone("UTC")).apply {
+                isLenient = false
+                set(year, month - 1, day, 0, 0, 0)
+                set(Calendar.MILLISECOND, 0)
+                add(Calendar.DAY_OF_MONTH, -days)
+            }
+            "%04d-%02d-%02d".format(
+                cal.get(Calendar.YEAR),
+                cal.get(Calendar.MONTH) + 1,
+                cal.get(Calendar.DAY_OF_MONTH)
+            )
+        } catch (_: Exception) {
+            null
         }
     }
 

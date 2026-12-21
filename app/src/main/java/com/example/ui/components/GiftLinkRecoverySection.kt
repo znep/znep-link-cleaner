@@ -778,6 +778,9 @@ private fun GiftSourceDiagnosticDialog(
                 Text(
                     text = buildString {
                         appendLine("Items Scanned: ${report.scannedPostsCount}")
+                        if (report.inspectedThreadsCount > 0) {
+                            appendLine("Threads Inspected: ${report.inspectedThreadsCount}")
+                        }
                         appendLine("Matched Gift Links: ${report.matchedGiftCount}")
                         appendLine("Elapsed: ${report.durationMs} ms")
                         report.httpStatusCode?.let { appendLine("HTTP Status: $it") }
@@ -795,7 +798,7 @@ private fun GiftSourceDiagnosticDialog(
                         style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
                         fontWeight = FontWeight.Bold
                     )
-                    for (entry in report.traceEntries.take(6)) {
+                    for (entry in report.traceEntries.take(10)) {
                         Text(
                             text = "${entry.method} [${entry.statusCode ?: "-"}] ${entry.durationMs}ms ${entry.url}",
                             style = MaterialTheme.typography.labelSmall.copy(

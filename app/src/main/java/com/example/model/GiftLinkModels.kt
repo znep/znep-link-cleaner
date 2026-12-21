@@ -40,6 +40,7 @@ data class GiftSourceReport(
     val detail: String,
     val scannedPostsCount: Int = 0,
     val matchedGiftCount: Int = 0,
+    val inspectedThreadsCount: Int = 0,
     val durationMs: Long = 0L,
     val httpStatusCode: Int? = null,
     val usedAuthenticatedSession: Boolean = false,

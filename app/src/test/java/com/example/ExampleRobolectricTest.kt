@@ -658,8 +658,8 @@ class ExampleRobolectricTest {
     @Test
     fun `verify full release notes history completeness and prompts`() {
         val releases = com.example.model.ReleaseHistory.RELEASES
-        assertEquals(32, releases.size)
-        assertEquals("32.0", releases.first().version)
+        assertEquals(33, releases.size)
+        assertEquals("33.0", releases.first().version)
         assertEquals("1.0.0", releases.last().version)
         assertEquals("https://github.com/znep/znep-link-cleaner", com.example.model.ReleaseHistory.GITHUB_REPO_URL)
         assertTrue(releases.all { it.highlights.isNotEmpty() })
@@ -1061,5 +1061,190 @@ class ExampleRobolectricTest {
         val buildTime = context.assets.open("build_time.txt").bufferedReader().use { it.readText().trim() }
         val expectedPattern = Regex("""^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2} UTC$""")
         assertTrue("Unexpected build_time.txt format: $buildTime", expectedPattern.matches(buildTime))
+    }
+
+    @Test
+    fun `bluesky v33 structured query planner avoids wildcards and handles bloomberg url domain date and shortener tiers`() {
+        val target = "https://www.bloomberg.com/news/features/2026-12-21/private-equity-s-zombie-crisis-is-coming-for-cyber-security?sref=TRACK123"
+        val profile = com.example.cleaner.GiftPublisherRegistry.findProfileForUrl(target)
+        assertNotNull(profile)
+
+        val canonical = com.example.cleaner.GiftPublisherRegistry.extractCanonicalUrl(target)
+        assertEquals(
+            "https://www.bloomberg.com/news/features/2026-12-21/private-equity-s-zombie-crisis-is-coming-for-cyber-security",
+            canonical
+        )
+        assertEquals("2026-12-21", com.example.cleaner.GiftPublisherRegistry.extractUrlDateHint(target))
+
+        val queries = com.example.cleaner.GiftLinkDiscoveryEngine.buildBlueskySearchQueries(
+            targetUrl = target,
+            profile = profile!!,
+            detectedTitle = "Private Equity's Zombie Crisis Is Coming for Cyber Security"
+        )
+        assertTrue("Expected at least 4 tiered Bluesky queries", queries.size >= 4)
+        assertTrue("Must never emit invalid q=* wildcard", queries.none { it.q.trim() == "*" })
+
+        // Tier 1: canonical URL lookup
+        assertEquals("url", queries[0].stageLabel)
+        assertEquals(canonical, queries[0].q)
+
+        // Tier 2: structured domain= + compact high-signal keywords without rigid "gift"
+        val domainKeywords = queries.first { it.stageLabel == "domain_keywords" }
+        assertEquals("bloomberg.com", domainKeywords.domain)
+        assertFalse("Tier 2 should not require literal 'gift' word", domainKeywords.q.contains("gift"))
+        assertTrue(domainKeywords.q.contains("private"))
+        assertTrue(domainKeywords.q.contains("equity"))
+        assertTrue(domainKeywords.q.contains("zombie"))
+
+        // Tier 3: structured domain= + gift sweep
+        val domainGift = queries.first { it.stageLabel == "domain_gift" }
+        assertEquals("bloomberg.com", domainGift.domain)
+        assertEquals("gift", domainGift.q)
+
+        // Tier 4: inline domain: recent sweep with day-1 timezone-safe since= hint & limit=100
+        val domainRecent = queries.first { it.stageLabel == "domain_recent" }
+        assertEquals("domain:bloomberg.com", domainRecent.q)
+        assertEquals("2026-12-20", domainRecent.since)
+        assertEquals(100, domainRecent.limit)
+        val endpoint = com.example.cleaner.GiftLinkDiscoveryEngine.buildBlueskySearchEndpoint("https://bsky.social", domainRecent)
+        assertTrue(endpoint.contains("limit=100"))
+        assertTrue(endpoint.contains("since=2026-12-20"))
+
+        // Tier 5: official shortener fallback (bloom.bg)
+        val shortenerTier = queries.firstOrNull { it.stageLabel == "shortener_domain" }
+        assertNotNull(shortenerTier)
+        assertEquals("bloom.bg", shortenerTier!!.domain)
+
+        // Bluesky Web handoff link uses structured domain: operator
+        val handoffs = com.example.cleaner.GiftPublisherRegistry.buildWebSearchHandoffLinks(target, profile, null)
+        val bskyHandoff = handoffs.first { it.engineName == "Bluesky" }
+        assertTrue(
+            "Bluesky web handoff should use domain:bloomberg.com, got: ${bskyHandoff.url}",
+            bskyHandoff.url.contains("domain%3Abloomberg.com")
+        )
+    }
+
+    @Test
+    fun `bluesky v33 extracts bloomberg accessToken gift links from thread replies recordWithMedia quoted facets and prioritizes shorteners`() {
+        val target = "https://www.bloomberg.com/news/features/2026-12-21/private-equity-s-zombie-crisis-is-coming-for-cyber-security"
+        val profile = com.example.cleaner.GiftPublisherRegistry.findProfileForUrl(target)!!
+
+        // 1. Thread JSON where main post links paywalled card & self-reply holds the Bloomberg accessToken gift link
+        val threadJson = """
+            {
+              "thread": {
+                "post": {
+                  "uri": "at://did:plc:ballou/app.bsky.feed.post/3n56owi2guc24",
+                  "replyCount": 2,
+                  "author": { "handle": "brendanballou.bsky.social" },
+                  "record": {
+                    "text": "Private equity firms buying cybersecurity vendors is a looming disaster.",
+                    "createdAt": "2026-12-21T14:00:00.000Z"
+                  },
+                  "embed": {
+                    "external": {
+                      "uri": "https://www.bloomberg.com/news/features/2026-12-21/private-equity-s-zombie-crisis-is-coming-for-cyber-security",
+                      "title": "Private Equity's Zombie Crisis Is Coming for Cyber Security"
+                    }
+                  }
+                },
+                "replies": [
+                  {
+                    "post": {
+                      "uri": "at://did:plc:ballou/app.bsky.feed.post/3n56owreply01",
+                      "replyCount": 0,
+                      "author": { "handle": "brendanballou.bsky.social" },
+                      "record": {
+                        "text": "Here is a free read:",
+                        "createdAt": "2026-12-21T14:01:00.000Z",
+                        "reply": { "parent": { "uri": "at://did:plc:ballou/app.bsky.feed.post/3n56owi2guc24" } }
+                      },
+                      "embed": {
+                        "external": {
+                          "uri": "https://www.bloomberg.com/news/features/2026-12-21/private-equity-s-zombie-crisis-is-coming-for-cyber-security?accessToken=eyJhbGciOiJIUzI1NiJ9.GIFT12345&sref=TRACK999&embedded-checkout=true"
+                        }
+                      }
+                    }
+                  }
+                ]
+              }
+            }
+        """.trimIndent()
+
+        val threadMentions = com.example.cleaner.GiftLinkDiscoveryEngine.parseBlueskyThreadJson(threadJson)
+        assertEquals(2, threadMentions.size)
+
+        // Main post should be selected for thread inspection before replies were fetched
+        val selectedThreads = com.example.cleaner.GiftLinkDiscoveryEngine.selectBlueskyThreadsToInspect(
+            mentions = listOf(threadMentions.first()),
+            targetUrl = target,
+            profile = profile,
+            detectedTitle = null
+        )
+        assertEquals(listOf("at://did:plc:ballou/app.bsky.feed.post/3n56owi2guc24"), selectedThreads)
+
+        // Reply's Bloomberg accessToken URL must match target article & survive LinkCleaner while stripping sref/embedded-checkout
+        val replyGiftUrl = threadMentions[1].candidateUrls.first()
+        assertEquals("accessToken", com.example.cleaner.GiftPublisherRegistry.detectGiftSignature(replyGiftUrl, profile))
+        assertTrue(com.example.cleaner.GiftPublisherRegistry.matchesTargetArticle(replyGiftUrl, target, profile))
+        val cleanedGift = LinkCleaner.cleanSingleUrl(replyGiftUrl, strictMode = true).cleanedUrl
+        assertTrue("accessToken must survive strict cleaning", cleanedGift.contains("accessToken=eyJhbGciOiJIUzI1NiJ9.GIFT12345"))
+        assertFalse("sref tracker must be stripped", cleanedGift.contains("sref="))
+        assertFalse("embedded-checkout tracker must be stripped", cleanedGift.contains("embedded-checkout="))
+
+        // 2. Quoted post inside recordWithMedia#view (`embed.record.record.value.facets`) must be extracted
+        val quotedFacetJson = """
+            {
+              "posts": [
+                {
+                  "uri": "at://did:plc:quoter/app.bsky.feed.post/3n56quote99",
+                  "author": { "handle": "reader.bsky.social" },
+                  "record": { "text": "Boosting this!", "createdAt": "2026-12-21T15:00:00.000Z" },
+                  "embed": {
+                    "record": {
+                      "record": {
+                        "value": {
+                          "text": "Unlocked link inside quoted facet",
+                          "facets": [
+                            {
+                              "features": [
+                                { "uri": "https://www.bloomberg.com/news/features/2026-12-21/private-equity-s-zombie-crisis-is-coming-for-cyber-security?accessToken=QUOTED_TOKEN_777" }
+                              ]
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  }
+                }
+              ]
+            }
+        """.trimIndent()
+        val quotedMentions = com.example.cleaner.GiftLinkDiscoveryEngine.parseBlueskyPostsJson(quotedFacetJson)
+        assertEquals(1, quotedMentions.size)
+        assertTrue(quotedMentions.first().candidateUrls.any { it.contains("accessToken=QUOTED_TOKEN_777") })
+
+        // 3. Relevance prioritization puts article-related bloom.bg shortlink ahead of unrelated shortlinks
+        val unrelatedShortener = com.example.cleaner.GiftLinkDiscoveryEngine.RawSocialMention(
+            candidateUrls = listOf("https://bloom.bg/unrelated1"),
+            platform = com.example.model.GiftSourcePlatform.BLUESKY,
+            authorLabel = "@other",
+            sourcePostUrl = "https://bsky.app/profile/other/post/1",
+            postSnippet = "Morning bond market open"
+        )
+        val relevantShortener = com.example.cleaner.GiftLinkDiscoveryEngine.RawSocialMention(
+            candidateUrls = listOf("https://bloom.bg/cyberGift1"),
+            platform = com.example.model.GiftSourcePlatform.BLUESKY,
+            authorLabel = "@brendanballou.bsky.social",
+            sourcePostUrl = "https://bsky.app/profile/brendanballou.bsky.social/post/3n56owi2guc24",
+            postSnippet = "Gift link for the private equity zombie cybersecurity story"
+        )
+        val prioritized = com.example.cleaner.GiftLinkDiscoveryEngine.prioritizeMentionsForMatching(
+            mentions = listOf(unrelatedShortener, relevantShortener),
+            targetUrl = target,
+            profile = profile,
+            detectedTitle = null
+        )
+        assertEquals("https://bloom.bg/cyberGift1", prioritized.first().candidateUrls.first())
     }
 }

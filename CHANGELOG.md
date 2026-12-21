@@ -1,9 +1,19 @@
 # Changelog — ZnepLinkCleaner (`com.znep.linkcleaner`)
 
 > **VIBE-CODED PROOF OF CONCEPT • MIT-0 LICENSE**
-> Every release of **ZnepLinkCleaner** ([https://linkcleaner.znep.com](https://linkcleaner.znep.com) | Public GitHub: **[https://github.com/znep/znep-link-cleaner](https://github.com/znep/znep-link-cleaner)** | License: **[MIT-0](LICENSE)** & **[Brand/AI Notice](NOTICE)**) is built iteratively via natural-language prompts. This changelog records every functional release (`v1.0.0` through `v32.0`), the exact user prompt that modified the application, and the resulting engineering changes.
+> Every release of **ZnepLinkCleaner** ([https://linkcleaner.znep.com](https://linkcleaner.znep.com) | Public GitHub: **[https://github.com/znep/znep-link-cleaner](https://github.com/znep/znep-link-cleaner)** | License: **[MIT-0](LICENSE)** & **[Brand/AI Notice](NOTICE)**) is built iteratively via natural-language prompts. This changelog records every functional release (`v1.0.0` through `v33.0`), the exact user prompt that modified the application, and the resulting engineering changes.
 
 ---
+
+## [v33.0] — Build 33 (December 21, 2026)
+### Tiered Structured Bluesky Gift-Link Discovery (URL/Domain Index), Thread Reply & Quoted-Facet Inspection, and Relevance-Ranked Shortener Hardening
+- **Triggering User Prompt**:
+  > *"I have a failure example on the Bluesky lookup. There is a gift link for https://www.bloomberg.com/news/features/2026-12-21/private-equity-s-zombie-crisis-is-coming-for-cyber-security in https://bsky.app/profile/brendanballou.bsky.social/post/3n56owi2guc24 that isn't found even with an authenticated search. Why and what are the options for fixing? [Selected: Full upgrade: structured API, replies, and token hardening; Not sure / check all cases; accessToken (standard Bloomberg gift param)]"*
+- **Highlights**:
+  - Replaced brittle plain-text Bluesky `q=` queries with a 5-tier early-exit ATProto `searchPosts` waterfall: canonical article URL lookup (hitting Bluesky's URL-normalized link/card index), structured `domain=` + compact high-signal keywords (no rigid `"gift"` word or stop-word requirement), structured `domain=` + `"gift"` sweep, inline `domain:<host>` recent sweep (`limit=100` with timezone-safe publication-date `since=` scoping), and official gift shortener domain fallback (`bloom.bg`, `nyti.ms`, etc.).
+  - Added bounded Bluesky thread reply & parent inspection via `app.bsky.feed.getPostThread` (up to 4 top matching discussion threads, `depth=6`, `parentHeight=3`) so gift links shared in author self-replies, commenter replies, or parent posts are automatically discovered.
+  - Expanded Bluesky post JSON parsing to extract inline link facets and text inside quoted posts plus nested `app.bsky.embed.recordWithMedia#view` (`embed.record.record`) structures, while preserving active discussion posts for thread inspection.
+  - Hardened official gift shortener expansion (raising per-source cap to 8 with deduplication and relevance-prioritized ordering), added `access_token` alongside `accessToken` for Bloomberg while continuing to strip `sref` / `embedded-checkout` trackers, upgraded the `Bluesky Web` handoff link to use `domain:<publisher>`, and surfaced inspected thread counts + 10-line HTTP traces in the scan diagnostic modal.
 
 ## [v32.0] — Build 32 (December 20, 2026)
 ### MIT-0 (MIT No Attribution) Open-Source License, AI-Authorship Provenance & ZnepLinkCleaner Brand Reservation Notice
