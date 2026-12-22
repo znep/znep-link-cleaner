@@ -387,6 +387,15 @@ object AccessRestrictionDetector {
                 confidence = DetectionConfidence.HIGH
                 signals.add("HTTP 402 Payment Required")
             }
+            401 -> {
+                if (restrictionType == AccessRestrictionType.NONE) {
+                    restrictionType = AccessRestrictionType.ACCESS_BLOCKED
+                    confidence = DetectionConfidence.MEDIUM
+                } else {
+                    confidence = DetectionConfidence.HIGH
+                }
+                signals.add("HTTP 401 Access / Bot Block")
+            }
             403 -> {
                 if (restrictionType == AccessRestrictionType.NONE) {
                     restrictionType = AccessRestrictionType.ACCESS_BLOCKED
@@ -451,11 +460,12 @@ object AccessRestrictionDetector {
             signals.add("Paywall Overlay / Meter Markup")
         }
 
-        val extractedTitle = ArchiveShareFormatter.extractArticleTitle(htmlBody)
-        val extractedAuthors = extractAuthors(htmlBody)
+        val isBlockedOrChallengeStatus = statusCode in setOf(401, 403, 429, 503)
+        val extractedTitle = if (isBlockedOrChallengeStatus) null else ArchiveShareFormatter.extractArticleTitle(htmlBody)
+        val extractedAuthors = if (isBlockedOrChallengeStatus) emptyList() else extractAuthors(htmlBody)
         val extractedPublisher = offlineBase.detectedPublisherName ?: extractSiteName(htmlBody)
-        val extractedLead = extractLeadText(htmlBody)
-        val extractedDate = PUBLISHED_DATE_REGEX.find(htmlBody)?.groupValues?.getOrNull(1)
+        val extractedLead = if (isBlockedOrChallengeStatus) null else extractLeadText(htmlBody)
+        val extractedDate = if (isBlockedOrChallengeStatus) null else PUBLISHED_DATE_REGEX.find(htmlBody)?.groupValues?.getOrNull(1)
 
         return AccessAssessment(
             targetUrl = originalUrl,

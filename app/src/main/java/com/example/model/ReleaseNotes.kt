@@ -34,6 +34,25 @@ object ReleaseHistory {
 
     val RELEASES = listOf(
         ReleaseNote(
+            version = "38.0",
+            buildNumber = 38,
+            releaseDate = "December 22, 2026",
+            title = "Telemetry-Driven Network Hardening: 15s Archive Timeout, Direct old.reddit.com HTML, Prose-Aware CAPTCHA Detection, Encrypted Bluesky JWT Cache & Telemetry Accuracy",
+            userPrompt = "Analyze this telemetry and recommend changes.  Is there a fixed 8s timeout being set? [Selected: Raise archive readTimeout globally to 15s; Default directly to old.reddit.com HTML mode; Fix all detection and telemetry accuracy bugs; Query canonical URL first in archives, Skip doomed Google News hops for encrypted tokens, Cache encrypted Bluesky JWT across app restarts, Add auth category names and HTTP 401 handling]",
+            highlights = listOf(
+                "Raised ArchiveLookupEngine HTTP timeouts from 6s/8s/12s to 8s connect / 15s read / 22s call so slower archive providers like Ghostarchive (previously hitting 8s timeouts on 10 of 12 lookups) complete reliably while faster concurrent providers still return immediately",
+                "Switched Reddit gift-link discovery (GIFT:REDDIT) to default directly to old.reddit.com HTML mode inside the isolated WebView profile for both search and thread comments, eliminating 100% blocked .json HTTP 403 requests",
+                "Hardened CAPTCHA detection (ArchiveLookupEngine.isCaptchaPage) to be strictly HTML-only and editorial-prose-aware—eliminating false RATE_LIMITED flags on Perma.cc JSON responses and full publisher/Wayback articles embedding comment/newsletter g-recaptcha or hcaptcha widgets while preserving detection of genuine Cloudflare interstitials and Archive.today's ~59 KB CAPTCHA gate",
+                "Fixed bot-wall title leakage (such as 'Bloomberg - Are you a robot?') via substring bot-phrase rejection in ArchiveShareFormatter.sanitizeTitle() plus suppressing error-page title/metadata extraction on HTTP 401/403/429/503 responses in AccessRestrictionDetector, and added HTTP 401 Access / Bot Block detection",
+                "Optimized outbound traffic and telemetry accuracy: archive providers now query canonical query-stripped URLs first (skipping back-to-back Perma.cc retries after HTTP 429), encrypted Google News CBMi... tokens skip doomed two-hop redirect chases straight to the publisher-domain bridge, DuckDuckGo HTTP 202 responses are tagged and classified as RATE_LIMITED, Bluesky session JWTs are encrypted at rest via Android Keystore AES-256-GCM across restarts, and GIFT:BSKY_AUTH / GIFT:REDDIT_AUTH resolve to friendly display names across Stats and exports"
+            ),
+            technicalDetails = listOf(
+                "Updated ArchiveLookupEngine.kt (8s/15s/22s timeouts, buildArchiveQueryOrder canonical-first queries across Wayback/Perma.cc/Archive.today/Ghostarchive, and HTML-only prose-aware isCaptchaPage)",
+                "Updated GiftLinkDiscoveryEngine.kt (direct old.reddit.com HTML search & thread inspection), BlueskyCredentialsStore.kt (Keystore AES-256-GCM persisted JWT cache & hydration), ArchiveShareFormatter.kt (BOT_WALL_SUBSTRING_PHRASES), AccessRestrictionDetector.kt (HTTP 401 handling + blocked-status title suppression)",
+                "Updated SyndicatedReprintDiscoveryEngine.kt (isEncryptedGoogleNewsArticleUrl fast-path + DuckDuckGo HTTP 202 bot-challenge tagging), NetworkTraceRecorder.kt (bot challenge RATE_LIMITED classification), NetworkTelemetryEntities.kt, NetworkTelemetryRepository.kt, NetworkStatsScreen.kt (GIFT:BSKY_AUTH & GIFT:REDDIT_AUTH catalog labels + dynamic resolution), unit tests, ReleaseNotes.kt, README.md, CHANGELOG.md, download_portal/index.html, and download_portal/repo.html; bumped versionCode to 38 / versionName to 38.0"
+            )
+        ),
+        ReleaseNote(
             version = "37.0",
             buildNumber = 37,
             releaseDate = "December 22, 2026",

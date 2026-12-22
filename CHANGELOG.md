@@ -1,9 +1,20 @@
 # Changelog — ZnepLinkCleaner (`com.znep.linkcleaner`)
 
 > **VIBE-CODED PROOF OF CONCEPT • MIT-0 LICENSE**
-> Every release of **ZnepLinkCleaner** ([https://linkcleaner.znep.com](https://linkcleaner.znep.com) | Public GitHub: **[https://github.com/znep/znep-link-cleaner](https://github.com/znep/znep-link-cleaner)** | License: **[MIT-0](LICENSE)** & **[Brand/AI Notice](NOTICE)**) is built iteratively via natural-language prompts. This changelog records every functional release (`v1.0.0` through `v37.0`), the exact user prompt that modified the application, and the resulting engineering changes.
+> Every release of **ZnepLinkCleaner** ([https://linkcleaner.znep.com](https://linkcleaner.znep.com) | Public GitHub: **[https://github.com/znep/znep-link-cleaner](https://github.com/znep/znep-link-cleaner)** | License: **[MIT-0](LICENSE)** & **[Brand/AI Notice](NOTICE)**) is built iteratively via natural-language prompts. This changelog records every functional release (`v1.0.0` through `v38.0`), the exact user prompt that modified the application, and the resulting engineering changes.
 
 ---
+
+## [v38.0] — Build 38 (December 22, 2026)
+### Telemetry-Driven Network Hardening: 15s Archive Timeout, Direct `old.reddit.com` HTML, Prose-Aware CAPTCHA Detection, Encrypted Bluesky JWT Cache & Telemetry Accuracy
+- **Triggering User Prompt**:
+  > *"Analyze this telemetry and recommend changes.  Is there a fixed 8s timeout being set? [Selected: Raise archive readTimeout globally to 15s; Default directly to old.reddit.com HTML mode; Fix all detection and telemetry accuracy bugs; Query canonical URL first in archives, Skip doomed Google News hops for encrypted tokens, Cache encrypted Bluesky JWT across app restarts, Add auth category names and HTTP 401 handling]"*
+- **Highlights**:
+  - Raised `ArchiveLookupEngine` HTTP timeouts from `6s/8s/12s` to `8s` connect / `15s` read / `22s` call so slower archive providers like Ghostarchive (previously hitting 8s timeouts on 10 of 12 lookups) complete reliably while faster concurrent providers still resolve immediately.
+  - Switched Reddit gift-link discovery (`GIFT:REDDIT`) to default directly to `old.reddit.com` HTML mode inside the isolated WebView profile for both search and thread comments, eliminating 100% blocked `.json` HTTP `403` requests.
+  - Hardened CAPTCHA detection (`ArchiveLookupEngine.isCaptchaPage`) to be strictly HTML-only and editorial-prose-aware—eliminating false `RATE_LIMITED` flags on Perma.cc JSON responses and full publisher/Wayback articles embedding comment/newsletter `g-recaptcha` or `hcaptcha` widgets while preserving detection of genuine Cloudflare interstitials and Archive.today's ~59 KB CAPTCHA gate.
+  - Fixed bot-wall title leakage (such as `"Bloomberg - Are you a robot?"`) via substring bot-phrase rejection in `ArchiveShareFormatter.sanitizeTitle()` plus suppressing error-page title/metadata extraction on HTTP `401`/`403`/`429`/`503` responses in `AccessRestrictionDetector`, and added HTTP `401` Access / Bot Block detection.
+  - Optimized outbound traffic and telemetry accuracy: all 4 archive providers now query canonical query-stripped URLs first (skipping back-to-back Perma.cc retries after HTTP `429`), encrypted Google News `CBMi...` tokens skip doomed two-hop redirect chases straight to the publisher-domain bridge, DuckDuckGo HTTP `202` responses are tagged and classified as `RATE_LIMITED`, Bluesky session JWTs are encrypted at rest via Android Keystore AES-256-GCM across restarts, and `GIFT:BSKY_AUTH` / `GIFT:REDDIT_AUTH` resolve to friendly display names across Stats and exports.
 
 ## [v37.0] — Build 37 (December 22, 2026)
 ### WSJ 6-Character `st=` Gift Token Fix, Unique Article-ID Bluesky Search Tier & Per-Query Scan Trace Telemetry

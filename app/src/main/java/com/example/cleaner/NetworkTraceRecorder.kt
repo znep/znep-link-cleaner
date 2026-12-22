@@ -77,7 +77,11 @@ object NetworkTraceRecorder {
         if (lowerNote.contains("blocked:") || lowerNote.contains("ssrf")) {
             return NetworkRequestOutcome.BLOCKED
         }
-        if (lowerNote.contains("captcha") || lowerNote.contains("rate limit") || lowerNote.contains("throttl")) {
+        if (lowerNote.contains("captcha") ||
+            lowerNote.contains("rate limit") ||
+            lowerNote.contains("throttl") ||
+            lowerNote.contains("bot challenge")
+        ) {
             return NetworkRequestOutcome.RATE_LIMITED
         }
         if (statusCode == null || statusCode <= 0) {

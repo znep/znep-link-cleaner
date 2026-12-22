@@ -67,6 +67,30 @@ object ArchiveShareFormatter {
         "cloudflare"
     )
 
+    /**
+     * Bot-wall, CAPTCHA, and HTTP error phrases that disqualify a title even when prefixed by a
+     * publisher name (e.g. "Bloomberg - Are you a robot?" or "WSJ | Verify you are human").
+     */
+    private val BOT_WALL_SUBSTRING_PHRASES = listOf(
+        "are you a robot",
+        "robot or human",
+        "verify you are human",
+        "security check",
+        "access denied",
+        "just a moment",
+        "attention required",
+        "please enable js",
+        "enable javascript",
+        "403 forbidden",
+        "404 not found",
+        "451 unavailable",
+        "unavailable for legal reasons",
+        "too many requests",
+        "one more step",
+        "pardon our interruption",
+        "captcha"
+    )
+
     private val STOP_WORDS = setOf(
         "the", "and", "for", "that", "this", "with", "from", "into", "over", "under",
         "about", "after", "before", "between", "through", "during", "without", "within",
@@ -122,7 +146,9 @@ object ArchiveShareFormatter {
         if (text.length < 4) return null
 
         val lower = text.lowercase()
-        if (GENERIC_BLOCK_TITLES.any { lower == it || lower.startsWith("$it ") || lower.contains("access denied") || lower.contains("just a moment") || lower.contains("verify you are human") || lower.contains("attention required") }) {
+        if (GENERIC_BLOCK_TITLES.any { lower == it || lower.startsWith("$it ") } ||
+            BOT_WALL_SUBSTRING_PHRASES.any { lower.contains(it) }
+        ) {
             return null
         }
 

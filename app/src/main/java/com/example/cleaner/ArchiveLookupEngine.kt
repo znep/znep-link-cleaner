@@ -65,16 +65,88 @@ object ArchiveLookupEngine {
         RegexOption.IGNORE_CASE
     )
 
-    private val CAPTCHA_MARKERS = listOf(
+    internal const val ARCHIVE_CONNECT_TIMEOUT_SECONDS = 8L
+    internal const val ARCHIVE_READ_TIMEOUT_SECONDS = 15L
+    internal const val ARCHIVE_CALL_TIMEOUT_SECONDS = 22L
+
+    private const val MAX_WEAK_CAPTCHA_INTERSTITIAL_CHARS = 100_000
+    private const val MIN_PROSE_PARAGRAPHS_TO_DISPROVE_CAPTCHA = 3
+    private const val MIN_PROSE_WORDS_TO_DISPROVE_CAPTCHA = 150
+
+    /**
+     * Strong bot-interstitial markers emitted by dedicated challenge screens (Cloudflare, DDoS-Guard,
+     * perimeter security walls). Still disproved if the HTML contains full editorial article prose.
+     */
+    private val HARD_CAPTCHA_INTERSTITIAL_MARKERS = listOf(
         "cf-challenge",
         "challenge-platform",
-        "just a moment...",
+        "<title>just a moment",
+        "attention required! | cloudflare",
+        "please complete the security check",
         "verify you are human",
+        "checking your browser before accessing",
+        "please stand by, while we are checking your browser",
+        "ddos-guard"
+    )
+
+    /**
+     * Weak/embedded CAPTCHA widget or phrasing tokens that legitimately appear in comment forms,
+     * newsletters, or login modals on real publisher pages. Only treated as a CAPTCHA gate on
+     * compact interstitial pages without editorial prose or article schema metadata.
+     */
+    private val WEAK_CAPTCHA_WIDGET_MARKERS = listOf(
         "g-recaptcha",
         "hcaptcha",
         "one more step",
-        "please complete the security check",
-        "too many requests"
+        "too many requests",
+        "just a moment...",
+        "captcha-delivery"
+    )
+
+    private val NON_HTML_CONTENT_TYPE_MARKERS = listOf(
+        "application/json",
+        "text/json",
+        "+json",
+        "application/xml",
+        "text/xml",
+        "application/rss+xml",
+        "application/atom+xml",
+        "application/javascript",
+        "text/javascript",
+        "text/css"
+    )
+
+    private val ARTICLE_METADATA_MARKERS = listOf(
+        "\"@type\":\"newsarticle\"",
+        "\"@type\": \"newsarticle\"",
+        "\"@type\":\"article\"",
+        "\"@type\": \"article\"",
+        "\"@type\":\"blogposting\"",
+        "\"@type\": \"blogposting\"",
+        "property=\"og:type\" content=\"article\"",
+        "property='og:type' content='article'",
+        "content=\"article\" property=\"og:type\"",
+        "content='article' property='og:type'"
+    )
+
+    private val CHALLENGE_TITLE_KEYWORDS = listOf(
+        "captcha",
+        "just a moment",
+        "attention required",
+        "security check",
+        "are you a robot",
+        "verify you are human",
+        "access denied",
+        "one more step",
+        "too many requests",
+        "archive.ph",
+        "archive.today",
+        "archive.is"
+    )
+
+    private val HTML_TITLE_EXTRACT_REGEX = Regex(
+        """<title[^>]*>(.*?)</title>""",
+        setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL)
     )
 
     /**
@@ -198,17 +270,20 @@ object ArchiveLookupEngine {
     private val client: OkHttpClient by lazy {
         OkHttpClient.Builder()
             .dns(UrlSecurityValidator.SafePublicDns)
-            .connectTimeout(6, TimeUnit.SECONDS)
-            .readTimeout(8, TimeUnit.SECONDS)
-            .callTimeout(12, TimeUnit.SECONDS)
+            .connectTimeout(ARCHIVE_CONNECT_TIMEOUT_SECONDS, TimeUnit.SECONDS)
+            .readTimeout(ARCHIVE_READ_TIMEOUT_SECONDS, TimeUnit.SECONDS)
+            .callTimeout(ARCHIVE_CALL_TIMEOUT_SECONDS, TimeUnit.SECONDS)
             .followRedirects(false)
             .followSslRedirects(false)
             .build()
     }
 
+    internal fun configuredTimeoutsMs(): Triple<Int, Int, Int> =
+        Triple(client.connectTimeoutMillis, client.readTimeoutMillis, client.callTimeoutMillis)
+
     /**
      * If [url] has a query string and a non-trivial path (not a query-keyed endpoint like `?id=` or `/watch?v=`),
-     * returns the canonical query-stripped URL for secondary archive lookup fallback; otherwise null.
+     * returns the canonical query-stripped URL for primary archive lookup; otherwise null.
      */
     internal fun buildQueryStrippedFallback(url: String): String? {
         return try {
@@ -229,6 +304,21 @@ object ArchiveLookupEngine {
             if (stripped != url.trim() && UrlSecurityValidator.isSafeHttpUrl(stripped)) stripped else null
         } catch (_: Exception) {
             null
+        }
+    }
+
+    /**
+     * Returns archive query order prioritizing the canonical query-stripped URL first when
+     * non-identifying query parameters (such as `?st=...` share tokens) are present, falling
+     * back to the original query-bearing URL only on a clean miss.
+     */
+    internal fun buildArchiveQueryOrder(url: String): List<String> {
+        val trimmed = url.trim()
+        val canonical = buildQueryStrippedFallback(trimmed)
+        return if (canonical != null && canonical != trimmed) {
+            listOf(canonical, trimmed)
+        } else {
+            listOf(trimmed)
         }
     }
 
@@ -276,9 +366,11 @@ object ArchiveLookupEngine {
         val startMs = System.currentTimeMillis()
         val traces = mutableListOf<NetworkTraceEntry>()
         val category = "ARCHIVE:WAYBACK"
-        val fallbackSearchUrl = "https://web.archive.org/web/*/$targetUrl"
-        val queryFreeFallback = buildQueryStrippedFallback(targetUrl)
-        var usedQueryFreeFallback: String? = null
+        val queryOrder = buildArchiveQueryOrder(targetUrl)
+        val primaryQueryUrl = queryOrder.first()
+        val secondaryQueryUrl = queryOrder.getOrNull(1)
+        val fallbackSearchUrl = "https://web.archive.org/web/*/$primaryQueryUrl"
+        val usedQueryFreeFallback: String? = primaryQueryUrl.takeIf { it != targetUrl }
         var lastHttpCode: Int? = null
 
         return try {
@@ -305,10 +397,9 @@ object ArchiveLookupEngine {
                 return captures
             }
 
-            var candidateCaptures = queryIndex(targetUrl)
-            if (candidateCaptures.isEmpty() && queryFreeFallback != null) {
-                usedQueryFreeFallback = queryFreeFallback
-                candidateCaptures = queryIndex(queryFreeFallback)
+            var candidateCaptures = queryIndex(primaryQueryUrl)
+            if (candidateCaptures.isEmpty() && secondaryQueryUrl != null) {
+                candidateCaptures = queryIndex(secondaryQueryUrl)
             }
 
             if (candidateCaptures.isEmpty()) {
@@ -458,22 +549,26 @@ object ArchiveLookupEngine {
         val traces = mutableListOf<NetworkTraceEntry>()
         val category = "ARCHIVE:PERMA"
         val fallbackUrl = "https://perma.cc/"
-        val queryFreeFallback = buildQueryStrippedFallback(targetUrl)
-        var usedQueryFreeFallback: String? = null
+        val queryOrder = buildArchiveQueryOrder(targetUrl)
+        val primaryQueryUrl = queryOrder.first()
+        val secondaryQueryUrl = queryOrder.getOrNull(1)
+        val usedQueryFreeFallback: String? = primaryQueryUrl.takeIf { it != targetUrl }
         var lastHttpCode: Int? = null
 
         return try {
-            fun queryApi(urlToQuery: String): PermaCapture? {
+            fun queryApi(urlToQuery: String): Pair<Int, PermaCapture?> {
                 val apiUrl = "https://api.perma.cc/v1/public/archives/?url=${urlEncode(urlToQuery)}&limit=5"
                 val apiResp = fetchText(apiUrl, maxBytes = MAX_STAGE1_HTML_BYTES, traceCategory = category, traces = traces)
                 lastHttpCode = apiResp.code.takeIf { it > 0 } ?: lastHttpCode
-                return if (apiResp.code == 200) parsePermaCcJson(apiResp.body, urlToQuery) else null
+                val parsed = if (apiResp.code == 200) parsePermaCcJson(apiResp.body, urlToQuery) else null
+                return apiResp.code to parsed
             }
 
-            var capture = queryApi(targetUrl)
-            if (capture == null && queryFreeFallback != null) {
-                usedQueryFreeFallback = queryFreeFallback
-                capture = queryApi(queryFreeFallback)
+            val (firstCode, firstCapture) = queryApi(primaryQueryUrl)
+            var capture = firstCapture
+            // Skip secondary query if Perma.cc already rate-limited (429) or blocked (403) us
+            if (capture == null && firstCode != 429 && firstCode != 403 && secondaryQueryUrl != null) {
+                capture = queryApi(secondaryQueryUrl).second
             }
 
             if (capture == null) {
@@ -593,26 +688,27 @@ object ArchiveLookupEngine {
         val startMs = System.currentTimeMillis()
         val traces = mutableListOf<NetworkTraceEntry>()
         val category = "ARCHIVE:ARCHIVE_TODAY"
-        val queryFreeFallback = buildQueryStrippedFallback(targetUrl)
-        var usedQueryFreeFallback: String? = null
+        val queryOrder = buildArchiveQueryOrder(targetUrl)
+        val primaryQueryUrl = queryOrder.first()
+        val secondaryQueryUrl = queryOrder.getOrNull(1)
+        val canonicalUsed = primaryQueryUrl.takeIf { it != targetUrl }
 
         val primaryCandidate = probeArchiveTodayForUrl(
-            urlToQuery = targetUrl,
+            urlToQuery = primaryQueryUrl,
             originalTargetUrl = targetUrl,
-            usedFallbackUrl = null,
+            usedFallbackUrl = canonicalUsed,
             startMs = startMs,
             category = category,
             traces = traces
         )
 
-        // If exact URL returned NOT_ARCHIVED (404) and URL had a query string (e.g. ?smtyp=cur),
-        // retry automatically using the canonical query-stripped URL!
-        if (primaryCandidate.validationStatus == ArchiveValidationStatus.NOT_ARCHIVED && queryFreeFallback != null) {
-            usedQueryFreeFallback = queryFreeFallback
+        // If the canonical query-stripped URL returned NOT_ARCHIVED (404), fall back to the
+        // original query-bearing URL in case a non-standard query param identifies the snapshot.
+        if (primaryCandidate.validationStatus == ArchiveValidationStatus.NOT_ARCHIVED && secondaryQueryUrl != null) {
             return probeArchiveTodayForUrl(
-                urlToQuery = queryFreeFallback,
+                urlToQuery = secondaryQueryUrl,
                 originalTargetUrl = targetUrl,
-                usedFallbackUrl = usedQueryFreeFallback,
+                usedFallbackUrl = canonicalUsed,
                 startMs = startMs,
                 category = category,
                 traces = traces
@@ -691,7 +787,8 @@ object ArchiveLookupEngine {
                     )
                     val durationMs = System.currentTimeMillis() - startMs
 
-                    if (snapshotResp.code == 200 && snapshotResp.body.isNotBlank() && !isCaptchaPage(snapshotResp.body)) {
+                    val isStage2Captcha = isCaptchaPage(snapshotResp.body, snapshotResp.contentType)
+                    if (snapshotResp.code == 200 && snapshotResp.body.isNotBlank() && !isStage2Captcha) {
                         val heuristic = evaluateArchivedHtml(snapshotResp.body, wasTruncated = snapshotResp.wasTruncated)
                         return ArchiveCandidate(
                             provider = ArchiveProvider.ARCHIVE_TODAY,
@@ -720,7 +817,7 @@ object ArchiveLookupEngine {
                     val reason = when {
                         snapshotResp.code == 429 -> "Snapshot redirect confirmed; content check hit HTTP 429 rate-limit"
                         snapshotResp.code == 403 -> "Snapshot redirect confirmed; content check hit HTTP 403 / CAPTCHA"
-                        isCaptchaPage(snapshotResp.body) -> "Snapshot redirect confirmed; content check gated by CAPTCHA"
+                        isStage2Captcha -> "Snapshot redirect confirmed; content check gated by CAPTCHA"
                         else -> "Snapshot redirect confirmed; content check returned HTTP ${snapshotResp.code}"
                     }
                     return ArchiveCandidate(
@@ -738,7 +835,7 @@ object ArchiveLookupEngine {
                             wasHtmlTruncated = snapshotResp.wasTruncated,
                             detectedFlags = buildList {
                                 add("redirect_confirmed")
-                                if (isCaptchaPage(snapshotResp.body)) add("captcha_stage2")
+                                if (isStage2Captcha) add("captcha_stage2")
                                 if (snapshotResp.code > 0) add("http_${snapshotResp.code}")
                             },
                             decisionSummary = reason,
@@ -753,7 +850,7 @@ object ArchiveLookupEngine {
                     val durationMs = System.currentTimeMillis() - startMs
                     if (probe.code == 404) {
                         val detail = if (usedFallbackUrl != null) {
-                            "No snapshot found on Archive.today (checked exact URL & query-stripped canonical URL)"
+                            "No snapshot found on Archive.today (checked canonical query-stripped & exact URL)"
                         } else {
                             "No snapshot found on Archive.today (HTTP 404)"
                         }
@@ -777,8 +874,9 @@ object ArchiveLookupEngine {
                         )
                     }
 
-                    if (probe.code == 403 || probe.code == 429 || probe.code == 503 || isCaptchaPage(probe.body)) {
-                        val isCap = isCaptchaPage(probe.body)
+                    val isStage1Captcha = isCaptchaPage(probe.body, probe.contentType)
+                    if (probe.code == 403 || probe.code == 429 || probe.code == 503 || isStage1Captcha) {
+                        val isCap = isStage1Captcha
                         val shortLabel = when {
                             probe.code == 429 -> "HTTP 429 · RATE LIMIT"
                             isCap -> "HTTP ${probe.code} · CAPTCHA"
@@ -901,9 +999,11 @@ object ArchiveLookupEngine {
         val startMs = System.currentTimeMillis()
         val traces = mutableListOf<NetworkTraceEntry>()
         val category = "ARCHIVE:GHOST"
-        val searchUrl = "https://ghostarchive.org/search?term=${urlEncode(targetUrl)}"
-        val queryFreeFallback = buildQueryStrippedFallback(targetUrl)
-        var usedQueryFreeFallback: String? = null
+        val queryOrder = buildArchiveQueryOrder(targetUrl)
+        val primaryQueryUrl = queryOrder.first()
+        val secondaryQueryUrl = queryOrder.getOrNull(1)
+        val searchUrl = "https://ghostarchive.org/search?term=${urlEncode(primaryQueryUrl)}"
+        val usedQueryFreeFallback: String? = primaryQueryUrl.takeIf { it != targetUrl }
         var lastHttpCode: Int? = null
 
         return try {
@@ -915,19 +1015,18 @@ object ArchiveLookupEngine {
                 return resp to snap
             }
 
-            var (searchResp, snapshotUrl) = runSearch(targetUrl)
+            var (searchResp, snapshotUrl) = runSearch(primaryQueryUrl)
             if (snapshotUrl == null &&
                 searchResp.code == 200 &&
-                !isCaptchaPage(searchResp.body) &&
-                queryFreeFallback != null
+                !isCaptchaPage(searchResp.body, searchResp.contentType) &&
+                secondaryQueryUrl != null
             ) {
-                usedQueryFreeFallback = queryFreeFallback
-                val retry = runSearch(queryFreeFallback)
+                val retry = runSearch(secondaryQueryUrl)
                 searchResp = retry.first
                 snapshotUrl = retry.second
             }
 
-            if (searchResp.code == 403 || searchResp.code == 429 || isCaptchaPage(searchResp.body)) {
+            if (searchResp.code == 403 || searchResp.code == 429 || isCaptchaPage(searchResp.body, searchResp.contentType)) {
                 val durationMs = System.currentTimeMillis() - startMs
                 val detail = "Rate-limited or CAPTCHA on automated check (HTTP ${searchResp.code}) — tap to search directly"
                 return ArchiveCandidate(
@@ -982,7 +1081,7 @@ object ArchiveLookupEngine {
             lastHttpCode = htmlResp.code.takeIf { it > 0 } ?: lastHttpCode
             val durationMs = System.currentTimeMillis() - startMs
 
-            if (htmlResp.code == 200 && htmlResp.body.isNotBlank() && !isCaptchaPage(htmlResp.body)) {
+            if (htmlResp.code == 200 && htmlResp.body.isNotBlank() && !isCaptchaPage(htmlResp.body, htmlResp.contentType)) {
                 val heuristic = evaluateArchivedHtml(htmlResp.body, wasTruncated = htmlResp.wasTruncated)
                 ArchiveCandidate(
                     provider = ArchiveProvider.GHOSTARCHIVE,
@@ -1389,10 +1488,66 @@ object ArchiveLookupEngine {
         return if (UrlSecurityValidator.isSafeHttpUrl(resolved)) resolved else null
     }
 
-    internal fun isCaptchaPage(html: String): Boolean {
-        if (html.isBlank()) return false
-        val lower = html.lowercase()
-        return CAPTCHA_MARKERS.any { lower.contains(it) }
+    /**
+     * Context-aware, HTML-only CAPTCHA / bot-interstitial detector.
+     *
+     * Eliminates false positives on:
+     * 1) JSON / XML / RSS API responses (e.g. Perma.cc public JSON API), and
+     * 2) Large or editorial-prose publisher pages that embed `g-recaptcha` / `hcaptcha` widgets
+     *    for comments, login modals, or newsletters.
+     *
+     * Still reliably detects genuine Cloudflare / perimeter challenge interstitials (~5 KB) and
+     * Archive.today's ~59 KB CAPTCHA gate (which lacks editorial `<p>` article prose).
+     */
+    internal fun isCaptchaPage(body: String, contentType: String? = null): Boolean {
+        if (body.isBlank()) return false
+
+        val lowerCt = contentType.orEmpty().lowercase()
+        if (lowerCt.isNotBlank() && NON_HTML_CONTENT_TYPE_MARKERS.any { lowerCt.contains(it) }) {
+            return false
+        }
+
+        val trimmedStart = body.trimStart()
+        if (trimmedStart.startsWith("{") ||
+            trimmedStart.startsWith("[") ||
+            trimmedStart.startsWith("<?xml", ignoreCase = true) ||
+            trimmedStart.startsWith("<rss", ignoreCase = true) ||
+            trimmedStart.startsWith("<feed", ignoreCase = true)
+        ) {
+            return false
+        }
+
+        val lower = body.lowercase()
+        val hasHardMarker = HARD_CAPTCHA_INTERSTITIAL_MARKERS.any { lower.contains(it) }
+        val hasWeakMarker = WEAK_CAPTCHA_WIDGET_MARKERS.any { lower.contains(it) }
+        if (!hasHardMarker && !hasWeakMarker) return false
+
+        // Genuine CAPTCHA / Cloudflare challenge gates never ship full editorial article paragraphs.
+        val bodyOnly = stripStructuralChrome(body)
+        val editorialParagraphs = extractEditorialParagraphs(bodyOnly)
+        if (editorialParagraphs.size >= MIN_PROSE_PARAGRAPHS_TO_DISPROVE_CAPTCHA &&
+            editorialParagraphs.sumOf { countWords(it) } >= MIN_PROSE_WORDS_TO_DISPROVE_CAPTCHA
+        ) {
+            return false
+        }
+
+        if (hasHardMarker) return true
+
+        // Weak widget markers (g-recaptcha / hcaptcha / "one more step" / "too many requests"):
+        // Large (>100 KB) pages are real sites/archives (even if truncated in <head>), not interstitials.
+        if (body.length > MAX_WEAK_CAPTCHA_INTERSTITIAL_CHARS) {
+            return false
+        }
+
+        // If the page explicitly declares article metadata and lacks a challenge title, it's a real article page.
+        val pageTitleLower = HTML_TITLE_EXTRACT_REGEX.find(body)?.groupValues?.getOrNull(1)
+            ?.lowercase()?.trim().orEmpty()
+        val hasChallengeTitle = CHALLENGE_TITLE_KEYWORDS.any { pageTitleLower.contains(it) }
+        if (!hasChallengeTitle && ARTICLE_METADATA_MARKERS.any { lower.contains(it) }) {
+            return false
+        }
+
+        return true
     }
 
     internal fun formatWaybackTimestamp(timestamp: String): String {
@@ -1417,6 +1572,7 @@ object ArchiveLookupEngine {
         val code: Int,
         val body: String,
         val locationHeader: String? = null,
+        val contentType: String? = null,
         val bytesRead: Int = 0,
         val wasTruncated: Boolean = false
     )
@@ -1510,7 +1666,7 @@ object ArchiveLookupEngine {
 
                     val note = buildList {
                         if (wasTruncated) add("truncated@${maxBytes / 1024}KB")
-                        if (isCaptchaPage(text)) add("captcha")
+                        if (isCaptchaPage(text, contentType)) add("captcha")
                     }.joinToString(", ").ifBlank { null }
 
                     val preview = if (code != 200 || lowerCt.contains("json")) {
@@ -1538,6 +1694,7 @@ object ArchiveLookupEngine {
                         code = code,
                         body = text,
                         locationHeader = loc,
+                        contentType = contentType,
                         bytesRead = bytesRead,
                         wasTruncated = wasTruncated
                     )

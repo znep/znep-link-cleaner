@@ -772,112 +772,81 @@ object GiftLinkDiscoveryEngine {
 
         return try {
             redditClient.withAuthenticatedSession { session ->
-                var usedHtmlFallback = false
-                val searchJsonUrl = "https://old.reddit.com/search.json?q=${urlEncode(searchQuery)}&sort=new&limit=12&raw_json=1"
-                val searchJsonResp = session.fetchJson(searchJsonUrl, MAX_API_JSON_BYTES)
-                val searchJsonBytes = searchJsonResp.body.toByteArray(StandardCharsets.UTF_8).size
+                // Default directly to real top-level old.reddit.com HTML navigation inside the
+                // isolated WebView profile; Reddit's WAF blocks .json endpoints with HTTP 403.
+                val searchHtmlUrl = "https://old.reddit.com/search?q=${urlEncode(searchQuery)}&sort=new&t=all"
+                val searchHtmlResp = session.loadPageHtml(searchHtmlUrl, MAX_API_JSON_BYTES)
+                val searchHtmlBytes = searchHtmlResp.body.toByteArray(StandardCharsets.UTF_8).size
                 traces.add(
                     NetworkTraceRecorder.record(
                         category = category,
                         method = "GET",
-                        url = searchJsonUrl,
-                        statusCode = searchJsonResp.statusCode.takeIf { it > 0 },
-                        durationMs = searchJsonResp.durationMs,
-                        responseBytes = searchJsonBytes,
-                        contentType = searchJsonResp.contentType,
+                        url = searchHtmlUrl,
+                        statusCode = searchHtmlResp.statusCode.takeIf { it > 0 },
+                        durationMs = searchHtmlResp.durationMs,
+                        responseBytes = searchHtmlBytes,
+                        contentType = searchHtmlResp.contentType,
                         note = buildList {
                             add("profile:isolated")
-                            add("mode:json")
-                            if (searchJsonResp.wasTruncated) add("truncated@${MAX_API_JSON_BYTES / 1024}KB")
-                            searchJsonResp.errorNote?.let { add(it) }
+                            add("mode:html")
+                            if (searchHtmlResp.wasTruncated) add("truncated@${MAX_API_JSON_BYTES / 1024}KB")
+                            searchHtmlResp.errorNote?.let { add(it) }
                         }.joinToString(", ")
                     )
                 )
 
-                val looksLikeJson = searchJsonResp.statusCode == 200 &&
-                    searchJsonResp.body.trimStart().startsWith("{")
-
-                val parsedListing: RedditSearchParsed = if (looksLikeJson) {
-                    parseRedditSearchJson(searchJsonResp.body)
-                } else {
-                    // Fallback to real top-level HTML browser navigation on old.reddit.com
-                    // whenever Reddit's WAF blocks .json endpoints with HTTP 403.
-                    usedHtmlFallback = true
-                    val searchHtmlUrl = "https://old.reddit.com/search?q=${urlEncode(searchQuery)}&sort=new&t=all"
-                    val searchHtmlResp = session.loadPageHtml(searchHtmlUrl, MAX_API_JSON_BYTES)
-                    val searchHtmlBytes = searchHtmlResp.body.toByteArray(StandardCharsets.UTF_8).size
-                    traces.add(
-                        NetworkTraceRecorder.record(
-                            category = category,
-                            method = "GET",
-                            url = searchHtmlUrl,
-                            statusCode = searchHtmlResp.statusCode.takeIf { it > 0 },
-                            durationMs = searchHtmlResp.durationMs,
-                            responseBytes = searchHtmlBytes,
-                            contentType = searchHtmlResp.contentType,
-                            note = buildList {
-                                add("profile:isolated")
-                                add("mode:html_fallback")
-                                if (searchHtmlResp.wasTruncated) add("truncated@${MAX_API_JSON_BYTES / 1024}KB")
-                                searchHtmlResp.errorNote?.let { add(it) }
-                            }.joinToString(", ")
-                        )
+                if (searchHtmlResp.statusCode == 401 || searchHtmlResp.statusCode == 403) {
+                    redditClient.markSessionExpired(
+                        "Reddit rejected the isolated profile session (HTTP ${searchHtmlResp.statusCode}). Please sign in again."
                     )
-
-                    if (searchHtmlResp.statusCode == 401 || searchHtmlResp.statusCode == 403) {
-                        redditClient.markSessionExpired(
-                            "Reddit rejected the isolated profile session (HTTP ${searchHtmlResp.statusCode}). Please sign in again."
-                        )
-                        return@withAuthenticatedSession GiftSourceReport(
-                            platform = GiftSourcePlatform.REDDIT,
-                            status = GiftSourceScanStatus.AUTH_REQUIRED,
-                            shortStatusLabel = "HTTP ${searchHtmlResp.statusCode} · RE-LOGIN",
-                            detail = "Reddit rejected the isolated profile session$userTag (HTTP ${searchHtmlResp.statusCode}) across both JSON and HTML modes. Sign in again or use Reddit Web below.",
-                            durationMs = System.currentTimeMillis() - startMs,
-                            httpStatusCode = searchHtmlResp.statusCode,
-                            usedAuthenticatedSession = true,
-                            traceEntries = traces.toList()
-                        ) to emptyList()
-                    }
-
-                    if (searchHtmlResp.statusCode == 429 || searchJsonResp.statusCode == 429) {
-                        return@withAuthenticatedSession GiftSourceReport(
-                            platform = GiftSourcePlatform.REDDIT,
-                            status = GiftSourceScanStatus.RATE_LIMITED,
-                            shortStatusLabel = "HTTP 429 · RATE LIMIT",
-                            detail = "Reddit temporarily rate-limited the isolated profile$userTag — try again shortly or use Reddit Web below.",
-                            durationMs = System.currentTimeMillis() - startMs,
-                            httpStatusCode = 429,
-                            usedAuthenticatedSession = true,
-                            traceEntries = traces.toList()
-                        ) to emptyList()
-                    }
-
-                    if (searchHtmlResp.statusCode != 200) {
-                        val codeLabel = if (searchHtmlResp.statusCode > 0) {
-                            "HTTP ${searchHtmlResp.statusCode} · ERR"
-                        } else {
-                            "ERR · ${(searchHtmlResp.errorNote ?: "PROFILE").take(10).uppercase()}"
-                        }
-                        return@withAuthenticatedSession GiftSourceReport(
-                            platform = GiftSourcePlatform.REDDIT,
-                            status = GiftSourceScanStatus.ERROR,
-                            shortStatusLabel = codeLabel,
-                            detail = "Reddit isolated profile lookup returned ${if (searchHtmlResp.statusCode > 0) "HTTP ${searchHtmlResp.statusCode}" else (searchHtmlResp.errorNote ?: "an error")} — use Reddit Web below.",
-                            durationMs = System.currentTimeMillis() - startMs,
-                            httpStatusCode = searchHtmlResp.statusCode.takeIf { it > 0 },
-                            usedAuthenticatedSession = true,
-                            traceEntries = traces.toList()
-                        ) to emptyList()
-                    }
-
-                    parseOldRedditSearchHtml(searchHtmlResp.body)
+                    return@withAuthenticatedSession GiftSourceReport(
+                        platform = GiftSourcePlatform.REDDIT,
+                        status = GiftSourceScanStatus.AUTH_REQUIRED,
+                        shortStatusLabel = "HTTP ${searchHtmlResp.statusCode} · RE-LOGIN",
+                        detail = "Reddit rejected the isolated profile session$userTag (HTTP ${searchHtmlResp.statusCode}). Sign in again or use Reddit Web below.",
+                        durationMs = System.currentTimeMillis() - startMs,
+                        httpStatusCode = searchHtmlResp.statusCode,
+                        usedAuthenticatedSession = true,
+                        traceEntries = traces.toList()
+                    ) to emptyList()
                 }
 
+                if (searchHtmlResp.statusCode == 429) {
+                    return@withAuthenticatedSession GiftSourceReport(
+                        platform = GiftSourcePlatform.REDDIT,
+                        status = GiftSourceScanStatus.RATE_LIMITED,
+                        shortStatusLabel = "HTTP 429 · RATE LIMIT",
+                        detail = "Reddit temporarily rate-limited the isolated profile$userTag — try again shortly or use Reddit Web below.",
+                        durationMs = System.currentTimeMillis() - startMs,
+                        httpStatusCode = 429,
+                        usedAuthenticatedSession = true,
+                        traceEntries = traces.toList()
+                    ) to emptyList()
+                }
+
+                if (searchHtmlResp.statusCode != 200) {
+                    val codeLabel = if (searchHtmlResp.statusCode > 0) {
+                        "HTTP ${searchHtmlResp.statusCode} · ERR"
+                    } else {
+                        "ERR · ${(searchHtmlResp.errorNote ?: "PROFILE").take(10).uppercase()}"
+                    }
+                    return@withAuthenticatedSession GiftSourceReport(
+                        platform = GiftSourcePlatform.REDDIT,
+                        status = GiftSourceScanStatus.ERROR,
+                        shortStatusLabel = codeLabel,
+                        detail = "Reddit isolated profile lookup returned ${if (searchHtmlResp.statusCode > 0) "HTTP ${searchHtmlResp.statusCode}" else (searchHtmlResp.errorNote ?: "an error")} — use Reddit Web below.",
+                        durationMs = System.currentTimeMillis() - startMs,
+                        httpStatusCode = searchHtmlResp.statusCode.takeIf { it > 0 },
+                        usedAuthenticatedSession = true,
+                        traceEntries = traces.toList()
+                    ) to emptyList()
+                }
+
+                val parsedListing: RedditSearchParsed = parseOldRedditSearchHtml(searchHtmlResp.body)
                 val allMentions = mutableListOf<RawSocialMention>()
                 allMentions.addAll(parsedListing.mentions)
 
-                // Inspect top comments on up to 3 matching threads (where users share gift links in comments)
+                // Inspect top comments on up to 3 matching threads directly via old.reddit.com HTML
                 val relevantThreadPermalinks = parsedListing.threadPermalinks
                     .filter { (permalink, threadUrl) ->
                         threadUrl.contains(profile.baseDomain, ignoreCase = true) ||
@@ -891,64 +860,31 @@ object GiftLinkDiscoveryEngine {
                 var inspectedThreads = 0
                 for (permalink in relevantThreadPermalinks) {
                     val cleanPermalink = permalink.trimEnd('/')
-                    var loadedViaJson = false
-                    if (!usedHtmlFallback) {
-                        val commentsJsonUrl = "https://old.reddit.com$cleanPermalink.json?limit=25&depth=2&raw_json=1"
-                        val commentsResp = session.fetchJson(commentsJsonUrl, MAX_API_JSON_BYTES)
-                        val commentBytes = commentsResp.body.toByteArray(StandardCharsets.UTF_8).size
-                        traces.add(
-                            NetworkTraceRecorder.record(
-                                category = category,
-                                method = "GET",
-                                url = commentsJsonUrl,
-                                statusCode = commentsResp.statusCode.takeIf { it > 0 },
-                                durationMs = commentsResp.durationMs,
-                                responseBytes = commentBytes,
-                                contentType = commentsResp.contentType,
-                                note = buildList {
-                                    add("profile:isolated")
-                                    add("mode:json")
-                                    if (commentsResp.wasTruncated) add("truncated@${MAX_API_JSON_BYTES / 1024}KB")
-                                    commentsResp.errorNote?.let { add(it) }
-                                }.joinToString(", ")
-                            )
+                    val threadHtmlUrl = "https://old.reddit.com$cleanPermalink/?sort=top&limit=50"
+                    val threadHtmlResp = session.loadPageHtml(threadHtmlUrl, MAX_API_JSON_BYTES)
+                    val htmlBytes = threadHtmlResp.body.toByteArray(StandardCharsets.UTF_8).size
+                    traces.add(
+                        NetworkTraceRecorder.record(
+                            category = category,
+                            method = "GET",
+                            url = threadHtmlUrl,
+                            statusCode = threadHtmlResp.statusCode.takeIf { it > 0 },
+                            durationMs = threadHtmlResp.durationMs,
+                            responseBytes = htmlBytes,
+                            contentType = threadHtmlResp.contentType,
+                            note = buildList {
+                                add("profile:isolated")
+                                add("mode:html")
+                                if (threadHtmlResp.wasTruncated) add("truncated@${MAX_API_JSON_BYTES / 1024}KB")
+                                threadHtmlResp.errorNote?.let { add(it) }
+                            }.joinToString(", ")
                         )
-                        if (commentsResp.statusCode == 200 && commentsResp.body.trimStart().startsWith("[")) {
-                            loadedViaJson = true
-                            inspectedThreads++
-                            allMentions.addAll(parseRedditCommentsJson(commentsResp.body, permalink))
-                        } else if (commentsResp.statusCode == 401 || commentsResp.statusCode == 403) {
-                            usedHtmlFallback = true
-                        }
-                    }
-
-                    if (!loadedViaJson) {
-                        val threadHtmlUrl = "https://old.reddit.com$cleanPermalink/?sort=top&limit=50"
-                        val threadHtmlResp = session.loadPageHtml(threadHtmlUrl, MAX_API_JSON_BYTES)
-                        val htmlBytes = threadHtmlResp.body.toByteArray(StandardCharsets.UTF_8).size
-                        traces.add(
-                            NetworkTraceRecorder.record(
-                                category = category,
-                                method = "GET",
-                                url = threadHtmlUrl,
-                                statusCode = threadHtmlResp.statusCode.takeIf { it > 0 },
-                                durationMs = threadHtmlResp.durationMs,
-                                responseBytes = htmlBytes,
-                                contentType = threadHtmlResp.contentType,
-                                note = buildList {
-                                    add("profile:isolated")
-                                    add("mode:html_fallback")
-                                    if (threadHtmlResp.wasTruncated) add("truncated@${MAX_API_JSON_BYTES / 1024}KB")
-                                    threadHtmlResp.errorNote?.let { add(it) }
-                                }.joinToString(", ")
-                            )
-                        )
-                        if (threadHtmlResp.statusCode == 200) {
-                            inspectedThreads++
-                            allMentions.addAll(parseOldRedditThreadHtml(threadHtmlResp.body, permalink))
-                        } else if (threadHtmlResp.statusCode == 401 || threadHtmlResp.statusCode == 403) {
-                            break
-                        }
+                    )
+                    if (threadHtmlResp.statusCode == 200) {
+                        inspectedThreads++
+                        allMentions.addAll(parseOldRedditThreadHtml(threadHtmlResp.body, permalink))
+                    } else if (threadHtmlResp.statusCode == 401 || threadHtmlResp.statusCode == 403) {
+                        break
                     }
                 }
 
@@ -962,7 +898,6 @@ object GiftLinkDiscoveryEngine {
                 )
                 val durationMs = System.currentTimeMillis() - startMs
                 val threadSuffix = if (inspectedThreads > 0) " · ${inspectedThreads}T" else ""
-                val modeTag = if (usedHtmlFallback) " (HTML)" else ""
                 val threadDetail = if (inspectedThreads > 0) " across $inspectedThreads thread(s)" else ""
 
                 val report = if (matched.isNotEmpty()) {
@@ -970,7 +905,7 @@ object GiftLinkDiscoveryEngine {
                         platform = GiftSourcePlatform.REDDIT,
                         status = GiftSourceScanStatus.FOUND,
                         shortStatusLabel = "${matched.size} GIFT · ${allMentions.size} ITEMS$threadSuffix",
-                        detail = "Found ${matched.size} gift link(s) across ${allMentions.size} Reddit posts/comments$threadDetail$userTag$modeTag",
+                        detail = "Found ${matched.size} gift link(s) across ${allMentions.size} Reddit posts/comments$threadDetail$userTag (HTML)",
                         scannedPostsCount = allMentions.size,
                         matchedGiftCount = matched.size,
                         inspectedThreadsCount = inspectedThreads,
@@ -984,7 +919,7 @@ object GiftLinkDiscoveryEngine {
                         platform = GiftSourcePlatform.REDDIT,
                         status = GiftSourceScanStatus.NONE_FOUND,
                         shortStatusLabel = "0 GIFTS · ${allMentions.size} ITEMS$threadSuffix",
-                        detail = "Scanned ${allMentions.size} Reddit posts/comments$threadDetail$userTag$modeTag; no gift link matched this article.",
+                        detail = "Scanned ${allMentions.size} Reddit posts/comments$threadDetail$userTag (HTML); no gift link matched this article.",
                         scannedPostsCount = allMentions.size,
                         inspectedThreadsCount = inspectedThreads,
                         durationMs = durationMs,

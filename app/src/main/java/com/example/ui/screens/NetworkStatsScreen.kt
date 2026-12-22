@@ -111,10 +111,15 @@ fun NetworkStatsScreen(
     }
 
     val sortedStats = remember(categoryStats) {
-        categoryStats.sortedWith(
-            compareBy<NetworkCategoryStatEntity> { NetworkCategoryCatalog.resolve(it.category).sortOrder }
-                .thenBy { it.category }
-        )
+        categoryStats
+            .map { stat ->
+                val meta = NetworkCategoryCatalog.resolve(stat.category)
+                stat.copy(displayName = meta.displayName, groupName = meta.groupName)
+            }
+            .sortedWith(
+                compareBy<NetworkCategoryStatEntity> { NetworkCategoryCatalog.resolve(it.category).sortOrder }
+                    .thenBy { it.category }
+            )
     }
     val groupedStats = remember(sortedStats) {
         sortedStats.groupBy { it.groupName }

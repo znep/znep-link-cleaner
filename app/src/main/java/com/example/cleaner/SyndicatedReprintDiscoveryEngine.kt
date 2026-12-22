@@ -835,13 +835,16 @@ object SyndicatedReprintDiscoveryEngine {
             }
         }
 
-        // 2. Bounded redirect hop follow (catches HTTP 302 redirects when Google serves them)
-        val redirected = followSafeRedirectsOnly(entry.url, maxHops = 3, traceCategory = category, traces = traces)
-        if (redirected != null &&
-            !UrlSecurityValidator.extractHost(redirected).endsWith("google.com") &&
-            UrlSecurityValidator.isSafeHttpUrl(redirected)
-        ) {
-            return redirected
+        // 2. Bounded redirect hop follow — skip for modern encrypted Google News `CBMi...`/`CAIi...`
+        //    tokens which always bounce to a JS-shell HTML page on news.google.com instead of redirecting.
+        if (!isEncryptedGoogleNewsArticleUrl(entry.url)) {
+            val redirected = followSafeRedirectsOnly(entry.url, maxHops = 3, traceCategory = category, traces = traces)
+            if (redirected != null &&
+                !UrlSecurityValidator.extractHost(redirected).endsWith("google.com") &&
+                UrlSecurityValidator.isSafeHttpUrl(redirected)
+            ) {
+                return redirected
+            }
         }
 
         // 3. Publisher-domain bridge: Google News RSS always exposes `<source url="https://www.chronline.com">`
@@ -898,7 +901,7 @@ object SyndicatedReprintDiscoveryEngine {
                 val resp = fetchText(endpoint, MAX_FEED_BYTES, category, traces)
                 lastHttpCode = resp.code.takeIf { it > 0 } ?: lastHttpCode
 
-                if (resp.code == 429 || resp.code == 403 || resp.code == 202 || ArchiveLookupEngine.isCaptchaPage(resp.body)) {
+                if (resp.code == 429 || resp.code == 403 || resp.code == 202 || ArchiveLookupEngine.isCaptchaPage(resp.body, resp.contentType)) {
                     hitRateLimit = true
                 } else if (resp.code == 200) {
                     discovered.addAll(parseDuckDuckGoHtml(resp.body, fingerprint))
@@ -1415,6 +1418,26 @@ object SyndicatedReprintDiscoveryEngine {
         }
     }
 
+    /**
+     * Returns true when [googleNewsUrl] is a modern Google News article link whose opaque
+     * `CBMi...` / `CAIi...` token is encrypted (no legacy embedded URL in Base64 payload).
+     * Simple HTTP GETs on these URLs never redirect to the publisher—they only add locale params
+     * and return a JS shell—so we skip redirect chasing and go directly to the domain bridge.
+     */
+    internal fun isEncryptedGoogleNewsArticleUrl(googleNewsUrl: String): Boolean {
+        return try {
+            val uri = URI(googleNewsUrl.trim())
+            val host = uri.host.orEmpty().lowercase()
+            if (host != "news.google.com") return false
+            val path = uri.rawPath.orEmpty()
+            val token = path.substringAfter("/articles/", "").substringBefore("?").trim()
+            if (token.length < 16) return false
+            decodeGoogleNewsLegacyUrl(googleNewsUrl) == null
+        } catch (_: Exception) {
+            false
+        }
+    }
+
     internal fun parseDuckDuckGoHtml(
         html: String,
         fingerprint: ArticleFingerprint
@@ -1612,6 +1635,7 @@ object SyndicatedReprintDiscoveryEngine {
         val code: Int,
         val body: String,
         val finalUrl: String,
+        val contentType: String? = null,
         val wasTruncated: Boolean = false
     )
 
@@ -1757,9 +1781,12 @@ object SyndicatedReprintDiscoveryEngine {
                         body = ""
                     }
 
-                    val isCap = ArchiveLookupEngine.isCaptchaPage(body)
+                    val isCap = ArchiveLookupEngine.isCaptchaPage(body, contentType)
+                    val isDdgBot202 = code == 202 &&
+                        UrlSecurityValidator.extractHost(currentUrl).endsWith("duckduckgo.com")
                     val note = buildList {
                         if (wasTruncated) add("truncated@${maxBytes / 1024}KB")
+                        if (isDdgBot202) add("bot challenge (HTTP 202)")
                         if (isCap) add("captcha")
                     }.joinToString(", ").ifBlank { null }
 
@@ -1774,13 +1801,14 @@ object SyndicatedReprintDiscoveryEngine {
                             contentType = contentType,
                             locationHeader = loc,
                             note = note,
-                            responsePreview = if (code != 200 || isCap) body.take(120) else null
+                            responsePreview = if (code != 200 || isCap || isDdgBot202) body.take(120) else null
                         )
                     )
                     result = FetchResult(
                         code = code,
                         body = body,
                         finalUrl = currentUrl,
+                        contentType = contentType,
                         wasTruncated = wasTruncated
                     )
                 }

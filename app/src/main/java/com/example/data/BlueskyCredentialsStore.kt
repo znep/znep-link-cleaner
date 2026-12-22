@@ -44,14 +44,28 @@ data class BlueskyAuthResult(
  * Local-only encrypted credential store for an optional user-provided Bluesky Handle & App Password.
  *
  * Security invariants:
- * - App Password is encrypted at rest using Android Keystore (AES-256-GCM, 12-byte IV, 128-bit tag).
- * - Session JWTs (`accessJwt`) are kept strictly in memory and never persisted or logged.
+ * - App Password and cached short-lived session JWT (`accessJwt`) are encrypted at rest using
+ *   Android Keystore (AES-256-GCM, 12-byte IV, 128-bit tag).
  * - Neither the App Password nor the JWT is ever recorded in [NetworkTraceRecorder] or diagnostics.
+ * - Calling [clearCredentials] wipes both persisted credentials and cached encrypted session tokens.
  */
-class BlueskyCredentialsStore(context: Context) {
+class BlueskyCredentialsStore internal constructor(
+    private val prefs: SharedPreferences,
+    private val crypto: SecretCrypto,
+    private val clockMs: () -> Long,
+    private val sessionCreator: (suspend (handle: String, appPassword: String) -> BlueskyAuthResult)?
+) {
+    constructor(context: Context) : this(
+        prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE),
+        crypto = AndroidKeystoreSecretCrypto,
+        clockMs = { System.currentTimeMillis() },
+        sessionCreator = null
+    )
 
-    private val prefs: SharedPreferences =
-        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+    internal interface SecretCrypto {
+        fun encrypt(plaintext: String): Pair<String, String>?
+        fun decrypt(ciphertextB64: String, ivB64: String): String?
+    }
 
     @Volatile
     private var cachedAccessJwt: String? = null
@@ -61,6 +75,10 @@ class BlueskyCredentialsStore(context: Context) {
 
     private val _state = MutableStateFlow(loadInitialState())
     val state: StateFlow<BlueskyCredentialState> = _state.asStateFlow()
+
+    init {
+        hydratePersistedJwt()
+    }
 
     private val authClient: OkHttpClient by lazy {
         OkHttpClient.Builder()
@@ -83,13 +101,54 @@ class BlueskyCredentialsStore(context: Context) {
         )
     }
 
+    private fun hydratePersistedJwt() {
+        if (!_state.value.hasSavedAppPassword) return
+        val expiresAt = prefs.getLong(KEY_JWT_EXPIRES_AT, 0L)
+        if (expiresAt <= clockMs()) {
+            clearPersistedJwtOnly()
+            return
+        }
+        val encJwt = prefs.getString(KEY_ENC_JWT, null) ?: return
+        val ivJwt = prefs.getString(KEY_ENC_JWT_IV, null) ?: return
+        val decrypted = crypto.decrypt(encJwt, ivJwt)
+        if (!decrypted.isNullOrBlank()) {
+            cachedAccessJwt = decrypted
+            cachedJwtExpiresAtMs = expiresAt
+        } else {
+            clearPersistedJwtOnly()
+        }
+    }
+
+    private fun persistEncryptedJwt(jwt: String, expiresAtMs: Long) {
+        cachedAccessJwt = jwt
+        cachedJwtExpiresAtMs = expiresAtMs
+        val encrypted = crypto.encrypt(jwt)
+        if (encrypted != null) {
+            prefs.edit()
+                .putString(KEY_ENC_JWT, encrypted.first)
+                .putString(KEY_ENC_JWT_IV, encrypted.second)
+                .putLong(KEY_JWT_EXPIRES_AT, expiresAtMs)
+                .apply()
+        }
+    }
+
+    private fun clearPersistedJwtOnly() {
+        cachedAccessJwt = null
+        cachedJwtExpiresAtMs = 0L
+        prefs.edit()
+            .remove(KEY_ENC_JWT)
+            .remove(KEY_ENC_JWT_IV)
+            .remove(KEY_JWT_EXPIRES_AT)
+            .apply()
+    }
+
     fun hasCredentials(): Boolean = _state.value.hasSavedAppPassword
 
     fun getSavedHandle(): String = _state.value.savedHandle
 
     /**
      * Tests the supplied Bluesky handle + App Password against `com.atproto.server.createSession`,
-     * encrypts and saves them locally on success, and caches the short-lived session JWT in memory.
+     * encrypts and saves them locally on success, and persists the encrypted session JWT across restarts.
      */
     suspend fun verifyAndSave(rawHandle: String, rawAppPassword: String): BlueskyAuthResult {
         val handle = normalizeHandle(rawHandle)
@@ -111,8 +170,7 @@ class BlueskyCredentialsStore(context: Context) {
             val resolvedHandle = result.resolvedHandle?.ifBlank { handle } ?: handle
             val stored = encryptAndPersist(resolvedHandle, appPassword)
             if (stored) {
-                cachedAccessJwt = result.accessJwt
-                cachedJwtExpiresAtMs = System.currentTimeMillis() + SESSION_TTL_MS
+                persistEncryptedJwt(result.accessJwt, clockMs() + SESSION_TTL_MS)
                 val okMsg = "Verified & encrypted on-device for @$resolvedHandle"
                 _state.value = BlueskyCredentialState(
                     savedHandle = resolvedHandle,
@@ -138,7 +196,7 @@ class BlueskyCredentialsStore(context: Context) {
     }
 
     /**
-     * Deletes encrypted Bluesky credentials and wipes any in-memory session JWT immediately.
+     * Deletes encrypted Bluesky credentials and wipes both in-memory and persisted session JWTs immediately.
      */
     fun clearCredentials() {
         cachedAccessJwt = null
@@ -147,6 +205,9 @@ class BlueskyCredentialsStore(context: Context) {
             .remove(KEY_HANDLE)
             .remove(KEY_ENC_PASSWORD)
             .remove(KEY_ENC_IV)
+            .remove(KEY_ENC_JWT)
+            .remove(KEY_ENC_JWT_IV)
+            .remove(KEY_JWT_EXPIRES_AT)
             .apply()
         _state.value = BlueskyCredentialState(
             savedHandle = "",
@@ -158,14 +219,20 @@ class BlueskyCredentialsStore(context: Context) {
     }
 
     /**
-     * Returns an in-memory Bluesky Bearer JWT if credentials are configured (creating/refreshing
-     * a session on-demand). Returns null when no credentials are saved or authentication fails.
+     * Returns a valid Bluesky Bearer JWT if credentials are configured—reusing the Keystore-encrypted
+     * persisted JWT across app restarts until expiry or a [forceRefresh] (e.g. HTTP 401).
+     * Returns null when no credentials are saved or authentication fails.
      */
     suspend fun getValidAccessJwt(forceRefresh: Boolean = false): String? {
         if (!hasCredentials()) return null
+        val now = clockMs()
         val existing = cachedAccessJwt
-        if (!forceRefresh && !existing.isNullOrBlank() && System.currentTimeMillis() < cachedJwtExpiresAtMs) {
+        if (!forceRefresh && !existing.isNullOrBlank() && now < cachedJwtExpiresAtMs) {
             return existing
+        }
+
+        if (forceRefresh) {
+            clearPersistedJwtOnly()
         }
 
         val handle = prefs.getString(KEY_HANDLE, "").orEmpty().trim()
@@ -174,18 +241,17 @@ class BlueskyCredentialsStore(context: Context) {
 
         val auth = createSession(handle, password)
         return if (auth.success && !auth.accessJwt.isNullOrBlank()) {
-            cachedAccessJwt = auth.accessJwt
-            cachedJwtExpiresAtMs = System.currentTimeMillis() + SESSION_TTL_MS
+            persistEncryptedJwt(auth.accessJwt, clockMs() + SESSION_TTL_MS)
             auth.accessJwt
         } else {
-            cachedAccessJwt = null
-            cachedJwtExpiresAtMs = 0L
+            clearPersistedJwtOnly()
             null
         }
     }
 
-    private suspend fun createSession(handle: String, appPassword: String): BlueskyAuthResult =
-        withContext(Dispatchers.IO) {
+    private suspend fun createSession(handle: String, appPassword: String): BlueskyAuthResult {
+        sessionCreator?.let { return it(handle, appPassword) }
+        return withContext(Dispatchers.IO) {
             val startMs = System.currentTimeMillis()
             try {
                 val payload = JSONObject()
@@ -250,61 +316,22 @@ class BlueskyCredentialsStore(context: Context) {
                 )
             }
         }
+    }
 
     private fun encryptAndPersist(handle: String, plaintextPassword: String): Boolean {
-        return try {
-            val secretKey = getOrCreateKeystoreSecretKey()
-            val cipher = Cipher.getInstance(AES_GCM_TRANSFORMATION)
-            cipher.init(Cipher.ENCRYPT_MODE, secretKey)
-            val iv = cipher.iv
-            val encryptedBytes = cipher.doFinal(plaintextPassword.toByteArray(StandardCharsets.UTF_8))
-
-            prefs.edit()
-                .putString(KEY_HANDLE, handle)
-                .putString(KEY_ENC_PASSWORD, Base64.encodeToString(encryptedBytes, Base64.NO_WRAP))
-                .putString(KEY_ENC_IV, Base64.encodeToString(iv, Base64.NO_WRAP))
-                .apply()
-            true
-        } catch (_: Exception) {
-            false
-        }
+        val encrypted = crypto.encrypt(plaintextPassword) ?: return false
+        prefs.edit()
+            .putString(KEY_HANDLE, handle)
+            .putString(KEY_ENC_PASSWORD, encrypted.first)
+            .putString(KEY_ENC_IV, encrypted.second)
+            .apply()
+        return true
     }
 
     private fun decryptStoredPassword(): String? {
-        return try {
-            val encB64 = prefs.getString(KEY_ENC_PASSWORD, null) ?: return null
-            val ivB64 = prefs.getString(KEY_ENC_IV, null) ?: return null
-            val encryptedBytes = Base64.decode(encB64, Base64.NO_WRAP)
-            val iv = Base64.decode(ivB64, Base64.NO_WRAP)
-
-            val secretKey = getExistingKeystoreSecretKey() ?: return null
-            val cipher = Cipher.getInstance(AES_GCM_TRANSFORMATION)
-            cipher.init(Cipher.DECRYPT_MODE, secretKey, GCMParameterSpec(GCM_TAG_LENGTH_BITS, iv))
-            String(cipher.doFinal(encryptedBytes), StandardCharsets.UTF_8)
-        } catch (_: Exception) {
-            null
-        }
-    }
-
-    private fun getExistingKeystoreSecretKey(): SecretKey? {
-        val ks = KeyStore.getInstance(ANDROID_KEYSTORE)
-        ks.load(null)
-        return ks.getKey(KEYSTORE_ALIAS, null) as? SecretKey
-    }
-
-    private fun getOrCreateKeystoreSecretKey(): SecretKey {
-        getExistingKeystoreSecretKey()?.let { return it }
-        val keyGenerator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, ANDROID_KEYSTORE)
-        val spec = KeyGenParameterSpec.Builder(
-            KEYSTORE_ALIAS,
-            KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT
-        )
-            .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
-            .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
-            .setKeySize(256)
-            .build()
-        keyGenerator.init(spec)
-        return keyGenerator.generateKey()
+        val encB64 = prefs.getString(KEY_ENC_PASSWORD, null) ?: return null
+        val ivB64 = prefs.getString(KEY_ENC_IV, null) ?: return null
+        return crypto.decrypt(encB64, ivB64)
     }
 
     private fun normalizeHandle(raw: String): String {
@@ -316,16 +343,69 @@ class BlueskyCredentialsStore(context: Context) {
         }
     }
 
+    private object AndroidKeystoreSecretCrypto : SecretCrypto {
+        override fun encrypt(plaintext: String): Pair<String, String>? {
+            return try {
+                val secretKey = getOrCreateKeystoreSecretKey()
+                val cipher = Cipher.getInstance(AES_GCM_TRANSFORMATION)
+                cipher.init(Cipher.ENCRYPT_MODE, secretKey)
+                val iv = cipher.iv
+                val encryptedBytes = cipher.doFinal(plaintext.toByteArray(StandardCharsets.UTF_8))
+                Base64.encodeToString(encryptedBytes, Base64.NO_WRAP) to
+                    Base64.encodeToString(iv, Base64.NO_WRAP)
+            } catch (_: Exception) {
+                null
+            }
+        }
+
+        override fun decrypt(ciphertextB64: String, ivB64: String): String? {
+            return try {
+                val encryptedBytes = Base64.decode(ciphertextB64, Base64.NO_WRAP)
+                val iv = Base64.decode(ivB64, Base64.NO_WRAP)
+                val secretKey = getExistingKeystoreSecretKey() ?: return null
+                val cipher = Cipher.getInstance(AES_GCM_TRANSFORMATION)
+                cipher.init(Cipher.DECRYPT_MODE, secretKey, GCMParameterSpec(GCM_TAG_LENGTH_BITS, iv))
+                String(cipher.doFinal(encryptedBytes), StandardCharsets.UTF_8)
+            } catch (_: Exception) {
+                null
+            }
+        }
+
+        private fun getExistingKeystoreSecretKey(): SecretKey? {
+            val ks = KeyStore.getInstance(ANDROID_KEYSTORE)
+            ks.load(null)
+            return ks.getKey(KEYSTORE_ALIAS, null) as? SecretKey
+        }
+
+        private fun getOrCreateKeystoreSecretKey(): SecretKey {
+            getExistingKeystoreSecretKey()?.let { return it }
+            val keyGenerator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, ANDROID_KEYSTORE)
+            val spec = KeyGenParameterSpec.Builder(
+                KEYSTORE_ALIAS,
+                KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT
+            )
+                .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
+                .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
+                .setKeySize(256)
+                .build()
+            keyGenerator.init(spec)
+            return keyGenerator.generateKey()
+        }
+    }
+
     companion object {
         private const val PREFS_NAME = "znep_bsky_secure_prefs"
         private const val KEY_HANDLE = "bsky_handle"
         private const val KEY_ENC_PASSWORD = "bsky_app_pw_enc"
         private const val KEY_ENC_IV = "bsky_app_pw_iv"
+        private const val KEY_ENC_JWT = "bsky_jwt_enc"
+        private const val KEY_ENC_JWT_IV = "bsky_jwt_iv"
+        private const val KEY_JWT_EXPIRES_AT = "bsky_jwt_expires_at"
         private const val ANDROID_KEYSTORE = "AndroidKeyStore"
         private const val KEYSTORE_ALIAS = "znep_link_cleaner_bsky_aes_key"
         private const val AES_GCM_TRANSFORMATION = "AES/GCM/NoPadding"
         private const val GCM_TAG_LENGTH_BITS = 128
-        private const val SESSION_TTL_MS = 45 * 60 * 1000L
+        internal const val SESSION_TTL_MS = 45 * 60 * 1000L
         private const val CREATE_SESSION_URL = "https://bsky.social/xrpc/com.atproto.server.createSession"
         private val JSON_MEDIA_TYPE = "application/json; charset=utf-8".toMediaType()
     }

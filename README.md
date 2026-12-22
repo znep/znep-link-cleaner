@@ -1,4 +1,4 @@
-# ZnepLinkCleaner (`com.znep.linkcleaner`) — v37.0 (Build 37)
+# ZnepLinkCleaner (`com.znep.linkcleaner`) — v38.0 (Build 38)
 
 > **[ VIBE-CODED PROOF OF CONCEPT ]**
 > **ZnepLinkCleaner** is a 100% vibe-coded proof of concept Android application and web portal ([https://linkcleaner.znep.com](https://linkcleaner.znep.com)) with public source & prompt-tracked Git history at **[https://github.com/znep/znep-link-cleaner](https://github.com/znep/znep-link-cleaner)**. Built iteratively through natural-language prompts in Google AI Studio, every prompt that modified the application and its corresponding changes are permanently recorded in each separate Git commit message, this `README.md`, `CHANGELOG.md`, `ReleaseNotes.kt`, the in-app **Protection / Rules** tab, and on the public web portal (`index.html` & `repo.html`).
@@ -14,14 +14,25 @@
 ---
 
 ## Standing Maintenance Rules (Mandatory)
-1. **Always Include Full Release History & Prompts**: Every modification to the app must add a new version entry to `ReleaseNotes.kt`, `README.md`, `CHANGELOG.md`, `download_portal/index.html`, and `download_portal/repo.html`, including the exact `userPrompt` that triggered the change, while preserving all prior releases (`v1.0.0` – `v37.0`+).
+1. **Always Include Full Release History & Prompts**: Every modification to the app must add a new version entry to `ReleaseNotes.kt`, `README.md`, `CHANGELOG.md`, `download_portal/index.html`, and `download_portal/repo.html`, including the exact `userPrompt` that triggered the change, while preserving all prior releases (`v1.0.0` – `v38.0`+).
 2. **Preserve Vibe-Coded Proof of Concept Messaging**: Maintain clear messaging in the app, GitHub repository, and web portal that this project is a vibe-coded proof of concept.
 3. **Host Public Web Portal on GitHub Pages (Zero-Token GitHub Actions)**: Serve `https://linkcleaner.znep.com` directly via GitHub Pages and GitHub Releases automated by `.github/workflows/release-and-pages.yml` (no local container web server or container PAT), with the portal APK download linking directly to `ZnepLinkCleaner-v<version>.apk`.
 4. **Public GitHub Repo (`https://github.com/znep/znep-link-cleaner`) & Automated Prompt-Tracked Releases**: Pushing `main` triggers GitHub Actions to auto-extract the latest `User Prompt:` and `Changes:` from `ReleaseNotes.kt`, create the annotated `v<version>` tag, compile and upload `ZnepLinkCleaner-v<version>.apk`, `ZnepLinkCleaner.bundle`, `ZnepLinkCleaner-git.zip`, and `ZnepLinkCleaner-v<version>-source.zip` to GitHub Releases, refresh `git_commits.json`, and deploy `https://linkcleaner.znep.com`.
 
 ---
 
-## Complete Release Notes & Vibe-Coding Prompt History (`v1.0.0` – `v37.0`)
+## Complete Release Notes & Vibe-Coding Prompt History (`v1.0.0` – `v38.0`)
+
+### `v38.0` (Build 38) — December 22, 2026
+**Telemetry-Driven Network Hardening: 15s Archive Timeout, Direct `old.reddit.com` HTML, Prose-Aware CAPTCHA Detection, Encrypted Bluesky JWT Cache & Telemetry Accuracy**
+- **User Prompt**:
+  > *"Analyze this telemetry and recommend changes.  Is there a fixed 8s timeout being set? [Selected: Raise archive readTimeout globally to 15s; Default directly to old.reddit.com HTML mode; Fix all detection and telemetry accuracy bugs; Query canonical URL first in archives, Skip doomed Google News hops for encrypted tokens, Cache encrypted Bluesky JWT across app restarts, Add auth category names and HTTP 401 handling]"*
+- **Changes**:
+  - Raised `ArchiveLookupEngine` HTTP timeouts from `6s/8s/12s` to `8s` connect / `15s` read / `22s` call so slower archive providers like Ghostarchive (previously hitting 8s timeouts on 10 of 12 lookups) complete reliably while faster concurrent providers still resolve immediately.
+  - Switched Reddit gift-link discovery (`GIFT:REDDIT`) to default directly to `old.reddit.com` HTML mode inside the isolated WebView profile for both search and thread comments, eliminating 100% blocked `.json` HTTP `403` requests.
+  - Hardened CAPTCHA detection (`ArchiveLookupEngine.isCaptchaPage`) to be strictly HTML-only and editorial-prose-aware—eliminating false `RATE_LIMITED` flags on Perma.cc JSON responses and full publisher/Wayback articles embedding comment/newsletter `g-recaptcha` or `hcaptcha` widgets while preserving detection of genuine Cloudflare interstitials and Archive.today's ~59 KB CAPTCHA gate.
+  - Fixed bot-wall title leakage (such as `"Bloomberg - Are you a robot?"`) via substring bot-phrase rejection in `ArchiveShareFormatter.sanitizeTitle()` plus suppressing error-page title/metadata extraction on HTTP `401`/`403`/`429`/`503` responses in `AccessRestrictionDetector`, and added HTTP `401` Access / Bot Block detection.
+  - Optimized outbound traffic and telemetry accuracy: all 4 archive providers now query canonical query-stripped URLs first (skipping back-to-back Perma.cc retries after HTTP `429`), encrypted Google News `CBMi...` tokens skip doomed two-hop redirect chases straight to the publisher-domain bridge, DuckDuckGo HTTP `202` responses are tagged and classified as `RATE_LIMITED`, Bluesky session JWTs are encrypted at rest via Android Keystore AES-256-GCM across restarts, and `GIFT:BSKY_AUTH` / `GIFT:REDDIT_AUTH` resolve to friendly display names across Stats and exports.
 
 ### `v37.0` (Build 37) — December 22, 2026
 **WSJ 6-Character `st=` Gift Token Fix, Unique Article-ID Bluesky Search Tier & Per-Query Scan Trace Telemetry**

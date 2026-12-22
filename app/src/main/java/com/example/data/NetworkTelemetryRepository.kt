@@ -130,10 +130,11 @@ class NetworkTelemetryRepository(
                     "consistentlyFailingCategories",
                     JSONArray().apply {
                         failing.forEach { cat ->
+                            val resolvedMeta = NetworkCategoryCatalog.resolve(cat.category)
                             put(
                                 JSONObject().apply {
                                     put("category", cat.category)
-                                    put("displayName", cat.displayName)
+                                    put("displayName", resolvedMeta.displayName)
                                     put("totalCount", cat.totalCount)
                                     put("workingRatePercent", cat.workingRatePercent)
                                     put("blockedCount", cat.blockedCount)
@@ -150,11 +151,12 @@ class NetworkTelemetryRepository(
                     "categorySummaries",
                     JSONArray().apply {
                         stats.sortedBy { NetworkCategoryCatalog.resolve(it.category).sortOrder }.forEach { s ->
+                            val resolvedMeta = NetworkCategoryCatalog.resolve(s.category)
                             put(
                                 JSONObject().apply {
                                     put("category", s.category)
-                                    put("displayName", s.displayName)
-                                    put("group", s.groupName)
+                                    put("displayName", resolvedMeta.displayName)
+                                    put("group", resolvedMeta.groupName)
                                     put("totalCount", s.totalCount)
                                     put("workingRatePercent", s.workingRatePercent)
                                     put("successCount", s.successCount)
@@ -223,7 +225,8 @@ class NetworkTelemetryRepository(
                 if (failing.isNotEmpty()) {
                     appendLine("CONSISTENTLY FAILING LOOKUPS:")
                     failing.forEach { f ->
-                        appendLine("  ! ${f.displayName} [${f.category}]: ${f.workingRatePercent}% working (${f.totalCount} total | ${f.blockedCount} blocked, ${f.rateLimitedCount} throttled, ${f.errorCount} err, last=${f.lastStatusCode ?: "ERR"})")
+                        val label = NetworkCategoryCatalog.resolve(f.category).displayName
+                        appendLine("  ! $label [${f.category}]: ${f.workingRatePercent}% working (${f.totalCount} total | ${f.blockedCount} blocked, ${f.rateLimitedCount} throttled, ${f.errorCount} err, last=${f.lastStatusCode ?: "ERR"})")
                     }
                     appendLine()
                 }
@@ -232,7 +235,8 @@ class NetworkTelemetryRepository(
                     appendLine("  (No outbound HTTP requests recorded yet)")
                 } else {
                     stats.sortedBy { NetworkCategoryCatalog.resolve(it.category).sortOrder }.forEach { s ->
-                        appendLine("  - ${s.displayName} [${s.category}]: ${s.workingRatePercent}% OK | total=${s.totalCount} (ok=${s.successCount}, 404=${s.notFoundCount}, blk=${s.blockedCount}, 429=${s.rateLimitedCount}, err=${s.errorCount}) | avg=${s.avgDurationMs}ms")
+                        val label = NetworkCategoryCatalog.resolve(s.category).displayName
+                        appendLine("  - $label [${s.category}]: ${s.workingRatePercent}% OK | total=${s.totalCount} (ok=${s.successCount}, 404=${s.notFoundCount}, blk=${s.blockedCount}, 429=${s.rateLimitedCount}, err=${s.errorCount}) | avg=${s.avgDurationMs}ms")
                     }
                 }
                 val recentFailures = logs.filter {
