@@ -202,10 +202,11 @@ object GiftLinkDiscoveryEngine {
      * Builds tiered, structured ATProto `searchPosts` query specs that avoid wildcard `q=*`
      * rejections and brittle plain-text domain/slug matching:
      *  1) Canonical article URL lookup (`q=<canonicalUrl>`) — hits Bluesky's URL-normalized index
-     *  2) Structured `domain=<baseDomain>` + 2–3 high-signal keywords (no rigid `"gift"` word)
-     *  3) Structured `domain=<baseDomain>` + `q=gift` (catches `"Gift link:"` posts with no headline)
-     *  4) Inline `q=domain:<baseDomain>` recent sweep (`limit=100`, optional `since=` date window)
-     *  5) Official gift shortener fallback (`domain=<shortener>`, e.g., `bloom.bg`, `nyti.ms`)
+     *  2) Unique publisher article-ID lookup (`q=<articleId>&domain=<baseDomain>`, e.g., WSJ `45cd1bc1` or FT UUID)
+     *  3) Structured `domain=<baseDomain>` + 2–3 high-signal keywords (no rigid `"gift"` word)
+     *  4) Structured `domain=<baseDomain>` + `q=gift` (catches `"Gift link:"` posts with no headline)
+     *  5) Inline `q=domain:<baseDomain>` recent sweep (`limit=100`, optional `since=` date window)
+     *  6) Official gift shortener fallback (`domain=<shortener>`, e.g., `bloom.bg`, `nyti.ms`, `on.wsj.com`)
      */
     internal fun buildBlueskySearchQueries(
         targetUrl: String,
@@ -213,6 +214,7 @@ object GiftLinkDiscoveryEngine {
         detectedTitle: String?
     ): List<BlueskySearchQuerySpec> {
         val canonicalUrl = GiftPublisherRegistry.extractCanonicalUrl(targetUrl)
+        val uniqueArticleId = GiftPublisherRegistry.extractUniqueArticleIdForUrl(targetUrl)
         val keywords = GiftPublisherRegistry.extractQueryKeywords(targetUrl, detectedTitle, maxWords = 5)
         val dateHint = GiftPublisherRegistry.extractUrlDateHint(targetUrl)
         val sinceHint = dateHint?.let { shiftIsoDateBackDays(it, days = 1) }
@@ -227,6 +229,17 @@ object GiftLinkDiscoveryEngine {
                     q = canonicalUrl,
                     limit = 50,
                     stageLabel = "url"
+                )
+            )
+        }
+
+        if (!uniqueArticleId.isNullOrBlank()) {
+            specs.add(
+                BlueskySearchQuerySpec(
+                    q = uniqueArticleId,
+                    domain = profile.baseDomain,
+                    limit = 50,
+                    stageLabel = "domain_article_id"
                 )
             )
         }
@@ -401,6 +414,22 @@ object GiftLinkDiscoveryEngine {
                 "https://public.api.bsky.app"
             }
 
+            fun annotateLastTrace(extra: String) {
+                if (traces.isEmpty() || extra.isBlank()) return
+                val last = traces.last()
+                val mergedNote = listOfNotNull(last.note?.takeIf { it.isNotBlank() }, extra)
+                    .joinToString(", ")
+                traces[traces.lastIndex] = last.copy(note = mergedNote)
+            }
+
+            fun countTargetArticleHits(incoming: List<RawSocialMention>): Int {
+                return incoming.count { mention ->
+                    mention.candidateUrls.any { candidate ->
+                        GiftPublisherRegistry.matchesTargetArticle(candidate, targetUrl, profile)
+                    }
+                }
+            }
+
             // Stage 1: Tiered structured searchPosts queries (early exit on first matched gift)
             for (spec in querySpecs) {
                 val endpoint = buildBlueskySearchEndpoint(baseHost, spec)
@@ -409,13 +438,18 @@ object GiftLinkDiscoveryEngine {
 
                 when (resp.code) {
                     200 -> {
-                        mergeMentions(parseBlueskyPostsJson(resp.body))
+                        val parsed = parseBlueskyPostsJson(resp.body)
+                        val articleHits = countTargetArticleHits(parsed)
+                        annotateLastTrace("stage=${spec.stageLabel}, posts=${parsed.size}, articleHits=$articleHits")
+                        mergeMentions(parsed)
                     }
                     401, 403 -> {
+                        annotateLastTrace("stage=${spec.stageLabel}, authBlocked")
                         hitAuthBlock = true
                         break
                     }
                     429 -> {
+                        annotateLastTrace("stage=${spec.stageLabel}, rateLimited")
                         hitRateLimit = true
                         break
                     }
@@ -462,7 +496,10 @@ object GiftLinkDiscoveryEngine {
 
                     when (threadResp.code) {
                         200 -> {
-                            mergeMentions(parseBlueskyThreadJson(threadResp.body))
+                            val threadMentions = parseBlueskyThreadJson(threadResp.body)
+                            val articleHits = countTargetArticleHits(threadMentions)
+                            annotateLastTrace("threadPosts=${threadMentions.size}, articleHits=$articleHits")
+                            mergeMentions(threadMentions)
                             val threadMatches = matchMentionsToGiftCandidates(
                                 mentions = mentionsByKey.values.toList(),
                                 targetUrl = targetUrl,
@@ -1002,7 +1039,7 @@ object GiftLinkDiscoveryEngine {
         }
     }
 
-    private fun matchMentionsToGiftCandidates(
+    internal fun matchMentionsToGiftCandidates(
         mentions: List<RawSocialMention>,
         targetUrl: String,
         profile: GiftPublisherProfile,

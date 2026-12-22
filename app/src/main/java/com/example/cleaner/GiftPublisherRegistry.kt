@@ -218,6 +218,21 @@ object GiftPublisherRegistry {
         }
     }
 
+    private val WSJ_ST_TOKEN_REGEX = Regex("""^[A-Za-z0-9_-]{5,}$""")
+    private val WSJ_NON_GIFT_ST_VALUES = setOf(
+        "true", "false", "null", "none", "share", "email", "print",
+        "video", "audio", "index", "mobile", "desktop", "article",
+        "search", "login", "subscribe"
+    )
+
+    internal fun isValidWsjShareToken(value: String): Boolean {
+        val trimmed = value.trim()
+        if (trimmed.length < 5) return false
+        if (!WSJ_ST_TOKEN_REGEX.matches(trimmed)) return false
+        if (trimmed.lowercase() in WSJ_NON_GIFT_ST_VALUES) return false
+        return true
+    }
+
     /**
      * Returns true when [paramName] on [host] is a recognized publisher gift-unlock token that
      * MUST NOT be stripped by [LinkCleaner] (even when Strict Mode is enabled).
@@ -230,6 +245,9 @@ object GiftPublisherRegistry {
         // Financial Times uses `sharetype=nongift` on regular shares vs `sharetype=gift` on gift shares
         if (profile.baseDomain == "ft.com" && lowerParam == "sharetype") {
             return paramValue.trim().equals("gift", ignoreCase = true)
+        }
+        if (lowerParam == "st" && paramValue.isNotBlank()) {
+            return isValidWsjShareToken(paramValue)
         }
         return true
     }
@@ -263,8 +281,9 @@ object GiftPublisherRegistry {
                     if (profile.baseDomain == "ft.com" && key == "sharetype") {
                         if (value.equals("gift", ignoreCase = true)) return "shareType=gift"
                     } else {
-                        // WSJ/Barron's `st=` tokens are typically 10+ alphanumeric/dash chars
-                        if (key == "st" && value.length < 8) continue
+                        // WSJ/Barron's `st=` gift tokens include both modern 6-char Base62 tokens (e.g. `wFYd59`)
+                        // and legacy 10+ char tokens; validate token charset and reject generic flags.
+                        if (key == "st" && !isValidWsjShareToken(value)) continue
                         return rawKey
                     }
                 }
@@ -335,6 +354,15 @@ object GiftPublisherRegistry {
     }
 
     /**
+     * Extracts a publisher-specific unique article identifier (e.g. WSJ trailing hex/numeric ID
+     * like `45cd1bc1`, or FT UUID) from [url], or returns null if none is present.
+     */
+    fun extractUniqueArticleIdForUrl(url: String): String? {
+        val path = stripGiftPathPrefix(normalizeCanonicalPath(url))
+        return extractUniqueArticleId(path)
+    }
+
+    /**
      * Extracts high-signal search terms (article slug or ID) from [url] for social API queries.
      */
     fun extractSearchSlugOrId(url: String): String {
@@ -345,23 +373,51 @@ object GiftPublisherRegistry {
     }
 
     /**
-     * Extracts readable keywords from the article slug or detected headline for social/web queries.
+     * Extracts readable keywords from the detected headline or article slug for social/web queries.
+     * Prefers [detectedTitle] when available so apostrophe possessives like `"Google's"` tokenize
+     * cleanly to `"google"` rather than slug-squashed `"googles"`.
      */
     fun extractQueryKeywords(url: String, detectedTitle: String?, maxWords: Int = 5): List<String> {
+        val uniqueId = extractUniqueArticleIdForUrl(url)?.lowercase()
         val slug = extractSearchSlugOrId(url)
         val slugWords = NON_ALNUM_REGEX.split(slug.lowercase())
-            .filter { it.length >= 3 && !it.all(Char::isDigit) && it !in GENERIC_PATH_TOKENS }
+            .filter { token ->
+                token.length >= 3 &&
+                    !token.all(Char::isDigit) &&
+                    token !in GENERIC_PATH_TOKENS &&
+                    token != uniqueId
+            }
             .distinct()
+
+        val cleanedTitle = detectedTitle.orEmpty()
+            .lowercase()
+            .replace(Regex("""['’]s\b"""), "")
+        val isUsableTitle = cleanedTitle.isNotBlank() &&
+            !cleanedTitle.contains("access denied") &&
+            !cleanedTitle.contains("just a moment") &&
+            !cleanedTitle.contains("subscribe to read") &&
+            !cleanedTitle.contains("robot or human")
+
+        val titleWords = if (isUsableTitle) {
+            NON_ALNUM_REGEX.split(cleanedTitle)
+                .filter { token ->
+                    token.length >= 3 &&
+                        !token.all(Char::isDigit) &&
+                        token !in GENERIC_PATH_TOKENS &&
+                        token != uniqueId
+                }
+                .distinct()
+        } else {
+            emptyList()
+        }
+
+        if (titleWords.size >= 2) {
+            return (titleWords + slugWords).distinct().take(maxWords)
+        }
 
         if (slugWords.size >= 3) {
             return slugWords.take(maxWords)
         }
-
-        val titleWords = detectedTitle.orEmpty()
-            .lowercase()
-            .let { NON_ALNUM_REGEX.split(it) }
-            .filter { it.length >= 4 && !it.all(Char::isDigit) && it !in GENERIC_PATH_TOKENS }
-            .distinct()
 
         return (slugWords + titleWords).distinct().take(maxWords)
     }

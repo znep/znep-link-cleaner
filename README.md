@@ -1,4 +1,4 @@
-# ZnepLinkCleaner (`com.znep.linkcleaner`) — v36.0 (Build 36)
+# ZnepLinkCleaner (`com.znep.linkcleaner`) — v37.0 (Build 37)
 
 > **[ VIBE-CODED PROOF OF CONCEPT ]**
 > **ZnepLinkCleaner** is a 100% vibe-coded proof of concept Android application and web portal ([https://linkcleaner.znep.com](https://linkcleaner.znep.com)) with public source & prompt-tracked Git history at **[https://github.com/znep/znep-link-cleaner](https://github.com/znep/znep-link-cleaner)**. Built iteratively through natural-language prompts in Google AI Studio, every prompt that modified the application and its corresponding changes are permanently recorded in each separate Git commit message, this `README.md`, `CHANGELOG.md`, `ReleaseNotes.kt`, the in-app **Protection / Rules** tab, and on the public web portal (`index.html` & `repo.html`).
@@ -14,14 +14,23 @@
 ---
 
 ## Standing Maintenance Rules (Mandatory)
-1. **Always Include Full Release History & Prompts**: Every modification to the app must add a new version entry to `ReleaseNotes.kt`, `README.md`, `CHANGELOG.md`, `download_portal/index.html`, and `download_portal/repo.html`, including the exact `userPrompt` that triggered the change, while preserving all prior releases (`v1.0.0` – `v36.0`+).
+1. **Always Include Full Release History & Prompts**: Every modification to the app must add a new version entry to `ReleaseNotes.kt`, `README.md`, `CHANGELOG.md`, `download_portal/index.html`, and `download_portal/repo.html`, including the exact `userPrompt` that triggered the change, while preserving all prior releases (`v1.0.0` – `v37.0`+).
 2. **Preserve Vibe-Coded Proof of Concept Messaging**: Maintain clear messaging in the app, GitHub repository, and web portal that this project is a vibe-coded proof of concept.
 3. **Host Public Web Portal on GitHub Pages (Zero-Token GitHub Actions)**: Serve `https://linkcleaner.znep.com` directly via GitHub Pages and GitHub Releases automated by `.github/workflows/release-and-pages.yml` (no local container web server or container PAT), with the portal APK download linking directly to `ZnepLinkCleaner-v<version>.apk`.
 4. **Public GitHub Repo (`https://github.com/znep/znep-link-cleaner`) & Automated Prompt-Tracked Releases**: Pushing `main` triggers GitHub Actions to auto-extract the latest `User Prompt:` and `Changes:` from `ReleaseNotes.kt`, create the annotated `v<version>` tag, compile and upload `ZnepLinkCleaner-v<version>.apk`, `ZnepLinkCleaner.bundle`, `ZnepLinkCleaner-git.zip`, and `ZnepLinkCleaner-v<version>-source.zip` to GitHub Releases, refresh `git_commits.json`, and deploy `https://linkcleaner.znep.com`.
 
 ---
 
-## Complete Release Notes & Vibe-Coding Prompt History (`v1.0.0` – `v36.0`)
+## Complete Release Notes & Vibe-Coding Prompt History (`v1.0.0` – `v37.0`)
+
+### `v37.0` (Build 37) — December 22, 2026
+**WSJ 6-Character `st=` Gift Token Fix, Unique Article-ID Bluesky Search Tier & Per-Query Scan Trace Telemetry**
+- **User Prompt**:
+  > *"Authenticated Bluesky lookup did not find a gift link for https://www.wsj.com/tech/ai/googles-ai-powered-answers-are-squeezing-its-cash-cow-ad-business-45cd1bc1 despite it being in https://bsky.app/profile/techmeme.com/post/3n5avqmsgkb2s Why?"*
+- **Changes**:
+  - Fixed Wall Street Journal and Barron's gift link detection rejecting modern 6-character Base62 `st=` tokens (such as `st=wFYd59` in `@techmeme.com`'s Bluesky post) by updating `GiftPublisherRegistry.detectGiftSignature()` and `isProtectedGiftParam()` to validate 5+ character URL-safe Base62 tokens while still rejecting short flags or generic English words (`st=1`, `st=web`, `st=true`, `st=share`).
+  - Improved Bluesky search recall for rewritten and possessive headlines by preferring clean `detectedTitle` words with possessive stripping (`"Google's"` -> `"google"` instead of slug-squashed `"googles"`) in `GiftPublisherRegistry.extractQueryKeywords()` and adding a dedicated `domain_article_id` Bluesky search tier (e.g., `q=45cd1bc1&domain=wsj.com`) for publishers with unique article IDs.
+  - Enriched the **Bluesky Gift Scan** HTTP Trace dialog with inline per-request diagnostics (`stage`, `posts`, and `articleHits`) across up to 12 trace lines, and added Robolectric regression tests covering `@techmeme.com`'s exact WSJ `Main Link` facet and `st=wFYd59` preservation.
 
 ### `v36.0` (Build 36) — December 21, 2026
 **Full Light/Dark WCAG Contrast Audit, Theme-Aware Semantic Tokens & High-Contrast Cyberpunk Section Dividers**

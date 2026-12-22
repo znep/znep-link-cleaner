@@ -803,9 +803,10 @@ private fun GiftSourceDiagnosticDialog(
                         style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
                         fontWeight = FontWeight.Bold
                     )
-                    for (entry in report.traceEntries.take(10)) {
+                    for (entry in report.traceEntries.take(12)) {
+                        val noteSuffix = entry.note?.takeIf { it.isNotBlank() }?.let { "\n  ↳ $it" }.orEmpty()
                         Text(
-                            text = "${entry.method} [${entry.statusCode ?: "-"}] ${entry.durationMs}ms ${entry.url}",
+                            text = "${entry.method} [${entry.statusCode ?: "-"}] ${entry.durationMs}ms ${entry.url}$noteSuffix",
                             style = MaterialTheme.typography.labelSmall.copy(
                                 fontFamily = FontFamily.Monospace,
                                 fontSize = 10.sp

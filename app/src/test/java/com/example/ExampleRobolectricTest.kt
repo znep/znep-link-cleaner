@@ -658,8 +658,8 @@ class ExampleRobolectricTest {
     @Test
     fun `verify full release notes history completeness and prompts`() {
         val releases = com.example.model.ReleaseHistory.RELEASES
-        assertEquals(36, releases.size)
-        assertEquals("36.0", releases.first().version)
+        assertEquals(37, releases.size)
+        assertEquals("37.0", releases.first().version)
         assertEquals("1.0.0", releases.last().version)
         assertEquals("https://github.com/znep/znep-link-cleaner", com.example.model.ReleaseHistory.GITHUB_REPO_URL)
         assertTrue(releases.all { it.highlights.isNotEmpty() })
@@ -1574,5 +1574,96 @@ class ExampleRobolectricTest {
         assertFalse(com.example.data.RedditIsolatedProfileManager.isAllowedRedditHeadlessUrl("https://old.reddit.com/r/technology/comments/../../api/v1/x.json"))
         assertFalse(com.example.data.RedditIsolatedProfileManager.isAllowedRedditHeadlessUrl("https://www.redditstatic.com/app.js"))
         assertFalse(com.example.data.RedditIsolatedProfileManager.isAllowedRedditHeadlessUrl("https://evil.example/search.json"))
+    }
+
+    @Test
+    fun `wsj v37 detects 6-char st gift tokens matches techmeme bluesky facet and builds article-id and clean possessive queries`() {
+        val target = "https://www.wsj.com/tech/ai/googles-ai-powered-answers-are-squeezing-its-cash-cow-ad-business-45cd1bc1"
+        val techmemeGiftUrl = "$target?st=wFYd59&reflink=desktopwebshare_permalink"
+        val profile = com.example.cleaner.GiftPublisherRegistry.findProfileForUrl(target)
+        assertNotNull(profile)
+
+        // 1. Modern 6-character Base62 WSJ `st=` gift tokens (e.g. `wFYd59`) must be recognized & preserved
+        assertEquals("st", com.example.cleaner.GiftPublisherRegistry.detectGiftSignature(techmemeGiftUrl, profile!!))
+        assertTrue(com.example.cleaner.GiftPublisherRegistry.matchesTargetArticle(techmemeGiftUrl, target, profile))
+
+        // Generic short flags / English words on `st=` must still be rejected
+        assertNull(com.example.cleaner.GiftPublisherRegistry.detectGiftSignature("$target?st=1", profile))
+        assertNull(com.example.cleaner.GiftPublisherRegistry.detectGiftSignature("$target?st=web", profile))
+        assertNull(com.example.cleaner.GiftPublisherRegistry.detectGiftSignature("$target?st=true", profile))
+        assertNull(com.example.cleaner.GiftPublisherRegistry.detectGiftSignature("$target?st=share", profile))
+
+        // Offline access assessment recognizes `?st=wFYd59` as already carrying a valid WSJ gift token
+        val offlineAssessment = com.example.cleaner.AccessRestrictionDetector.assessOffline(techmemeGiftUrl)
+        assertTrue("WSJ st=wFYd59 must be recognized offline as already gifted", offlineAssessment.alreadyHasGiftToken)
+        assertEquals("st", offlineAssessment.detectedGiftParam)
+
+        // 2. End-to-end Bluesky Techmeme post JSON (`Main Link` facet) matches & strips `reflink` while keeping `st=wFYd59`
+        val techmemePostJson = """
+            {
+              "posts": [
+                {
+                  "uri": "at://did:plc:techmeme/app.bsky.feed.post/3n5avqmsgkb2s",
+                  "replyCount": 0,
+                  "author": { "handle": "techmeme.com" },
+                  "record": {
+                    "text": "Sources: Google is testing changes to its AI ads to improve AI Overviews and AI Mode click-throughs, including experimenting with ad placement within an answer (Wall Street Journal)\n\nMain Link | Techmeme Permalink",
+                    "createdAt": "2026-12-22T11:30:00.000Z",
+                    "facets": [
+                      {
+                        "features": [
+                          {
+                            "${'$'}type": "app.bsky.richtext.facet#link",
+                            "uri": "https://www.wsj.com/tech/ai/googles-ai-powered-answers-are-squeezing-its-cash-cow-ad-business-45cd1bc1?st=wFYd59&reflink=desktopwebshare_permalink"
+                          }
+                        ]
+                      },
+                      {
+                        "features": [
+                          {
+                            "${'$'}type": "app.bsky.richtext.facet#link",
+                            "uri": "https://www.techmeme.com/261222/p12#a261222p12"
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                }
+              ]
+            }
+        """.trimIndent()
+
+        val parsedMentions = com.example.cleaner.GiftLinkDiscoveryEngine.parseBlueskyPostsJson(techmemePostJson)
+        assertEquals(1, parsedMentions.size)
+        assertEquals("@techmeme.com", parsedMentions.first().authorLabel)
+        assertEquals("https://bsky.app/profile/techmeme.com/post/3n5avqmsgkb2s", parsedMentions.first().sourcePostUrl)
+
+        val matchedCandidates = com.example.cleaner.GiftLinkDiscoveryEngine.matchMentionsToGiftCandidates(
+            mentions = parsedMentions,
+            targetUrl = target,
+            profile = profile,
+            traces = mutableListOf(),
+            traceCategory = "GIFT:BLUESKY"
+        )
+        assertEquals(1, matchedCandidates.size)
+        assertEquals("$target?st=wFYd59", matchedCandidates.first().giftUrl)
+        assertEquals("st", matchedCandidates.first().giftParamMatched)
+        assertEquals("@techmeme.com", matchedCandidates.first().authorLabel)
+
+        // 3. Bluesky query builder includes unique WSJ article ID (`45cd1bc1`) and clean possessive keywords (`google` not `googles`)
+        assertEquals("45cd1bc1", com.example.cleaner.GiftPublisherRegistry.extractUniqueArticleIdForUrl(target))
+        val queriesWithTitle = com.example.cleaner.GiftLinkDiscoveryEngine.buildBlueskySearchQueries(
+            targetUrl = target,
+            profile = profile,
+            detectedTitle = "Google's AI-Powered Answers Are Squeezing Its Cash-Cow Ad Business"
+        )
+        val articleIdQuery = queriesWithTitle.firstOrNull { it.stageLabel == "domain_article_id" }
+        assertNotNull("Expected unique article-ID Bluesky search tier", articleIdQuery)
+        assertEquals("45cd1bc1", articleIdQuery!!.q)
+        assertEquals("wsj.com", articleIdQuery.domain)
+
+        val keywordQuery = queriesWithTitle.first { it.stageLabel == "domain_keywords" }
+        assertTrue("Expected clean 'google' token from title, got: ${keywordQuery.q}", keywordQuery.q.split(' ').contains("google"))
+        assertFalse("Should avoid squashed possessive 'googles' when title is known", keywordQuery.q.split(' ').contains("googles"))
     }
 }

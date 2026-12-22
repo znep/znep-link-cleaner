@@ -34,6 +34,22 @@ object ReleaseHistory {
 
     val RELEASES = listOf(
         ReleaseNote(
+            version = "37.0",
+            buildNumber = 37,
+            releaseDate = "December 22, 2026",
+            title = "WSJ 6-Character st= Gift Token Fix, Unique Article-ID Bluesky Search Tier & Per-Query Scan Trace Telemetry",
+            userPrompt = "Authenticated Bluesky lookup did not find a gift link for https://www.wsj.com/tech/ai/googles-ai-powered-answers-are-squeezing-its-cash-cow-ad-business-45cd1bc1 despite it being in https://bsky.app/profile/techmeme.com/post/3n5avqmsgkb2s Why?",
+            highlights = listOf(
+                "Fixed Wall Street Journal and Barron's gift link detection rejecting modern 6-character Base62 st= tokens (such as st=wFYd59 in @techmeme.com's Bluesky post) by updating GiftPublisherRegistry.detectGiftSignature() and isProtectedGiftParam() to validate 5+ character URL-safe Base62 tokens while still rejecting short flags or generic English words (st=1, st=web, st=true, st=share)",
+                "Improved Bluesky search recall for rewritten and possessive headlines by preferring clean detectedTitle words with possessive stripping ('Google's' -> 'google' instead of slug-squashed 'googles') in GiftPublisherRegistry.extractQueryKeywords() and adding a dedicated domain_article_id Bluesky search tier (e.g., q=45cd1bc1&domain=wsj.com) for publishers with unique article IDs",
+                "Enriched the Bluesky Gift Scan HTTP Trace dialog with inline per-request diagnostics (stage, posts count, and target-article hit count) across up to 12 trace lines, and added Robolectric regression tests covering @techmeme.com's exact WSJ Main Link facet and st=wFYd59 preservation"
+            ),
+            technicalDetails = listOf(
+                "Updated GiftPublisherRegistry.kt (isValidWsjShareToken, detectGiftSignature, isProtectedGiftParam, extractUniqueArticleIdForUrl, and possessive-safe extractQueryKeywords)",
+                "Updated GiftLinkDiscoveryEngine.kt (domain_article_id query tier and per-query trace annotations), GiftLinkRecoverySection.kt (inline trace notes up to 12 entries), ExampleRobolectricTest.kt, ReleaseNotes.kt, README.md, CHANGELOG.md, download_portal/index.html, and download_portal/repo.html; bumped versionCode to 37 / versionName to 37.0"
+            )
+        ),
+        ReleaseNote(
             version = "36.0",
             buildNumber = 36,
             releaseDate = "December 21, 2026",
