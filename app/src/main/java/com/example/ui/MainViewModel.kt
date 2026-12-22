@@ -45,6 +45,7 @@ import com.example.model.GiftSourcePlatform
 import com.example.model.GiftSourceReport
 import com.example.model.GiftSourceScanStatus
 import com.example.model.SyndicatedLookupState
+import com.example.model.SyndicatedRejectedCandidate
 import com.example.model.SyndicatedReprintCandidate
 import com.example.model.SyndicatedSourcePlatform
 import com.example.model.SyndicatedSourceReport
@@ -649,6 +650,26 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 UiEvent.LinkCopied(
                     text = candidate.reprintUrl,
                     toastMessage = "Copied free ${candidate.outletName} reprint link!"
+                )
+            )
+        }
+    }
+
+    fun copyFilteredCandidateLink(candidate: SyndicatedRejectedCandidate) {
+        if (!UrlSecurityValidator.isSafeHttpUrl(candidate.url)) {
+            viewModelScope.launch {
+                _uiEvents.emit(UiEvent.ShowToast("Blocked unsafe non-HTTP/HTTPS URL scheme"))
+            }
+            return
+        }
+        val context = getApplication<Application>()
+        val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+        clipboard.setPrimaryClip(ClipData.newPlainText("ZnepLinkCleaner Filtered Candidate", candidate.url))
+        viewModelScope.launch {
+            _uiEvents.emit(
+                UiEvent.LinkCopied(
+                    text = candidate.url,
+                    toastMessage = "Copied ${candidate.outletName} link!"
                 )
             )
         }

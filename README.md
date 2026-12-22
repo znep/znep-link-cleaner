@@ -1,4 +1,4 @@
-# ZnepLinkCleaner (`com.znep.linkcleaner`) — v38.0 (Build 38)
+# ZnepLinkCleaner (`com.znep.linkcleaner`) — v40.0 (Build 40)
 
 > **[ VIBE-CODED PROOF OF CONCEPT ]**
 > **ZnepLinkCleaner** is a 100% vibe-coded proof of concept Android application and web portal ([https://linkcleaner.znep.com](https://linkcleaner.znep.com)) with public source & prompt-tracked Git history at **[https://github.com/znep/znep-link-cleaner](https://github.com/znep/znep-link-cleaner)**. Built iteratively through natural-language prompts in Google AI Studio, every prompt that modified the application and its corresponding changes are permanently recorded in each separate Git commit message, this `README.md`, `CHANGELOG.md`, `ReleaseNotes.kt`, the in-app **Protection / Rules** tab, and on the public web portal (`index.html` & `repo.html`).
@@ -14,14 +14,24 @@
 ---
 
 ## Standing Maintenance Rules (Mandatory)
-1. **Always Include Full Release History & Prompts**: Every modification to the app must add a new version entry to `ReleaseNotes.kt`, `README.md`, `CHANGELOG.md`, `download_portal/index.html`, and `download_portal/repo.html`, including the exact `userPrompt` that triggered the change, while preserving all prior releases (`v1.0.0` – `v38.0`+).
+1. **Always Include Full Release History & Prompts**: Every modification to the app must add a new version entry to `ReleaseNotes.kt`, `README.md`, `CHANGELOG.md`, `download_portal/index.html`, and `download_portal/repo.html`, including the exact `userPrompt` that triggered the change, while preserving all prior releases (`v1.0.0` – `v40.0`+).
 2. **Preserve Vibe-Coded Proof of Concept Messaging**: Maintain clear messaging in the app, GitHub repository, and web portal that this project is a vibe-coded proof of concept.
 3. **Host Public Web Portal on GitHub Pages (Zero-Token GitHub Actions)**: Serve `https://linkcleaner.znep.com` directly via GitHub Pages and GitHub Releases automated by `.github/workflows/release-and-pages.yml` (no local container web server or container PAT), with the portal APK download linking directly to `ZnepLinkCleaner-v<version>.apk`.
 4. **Public GitHub Repo (`https://github.com/znep/znep-link-cleaner`) & Automated Prompt-Tracked Releases**: Pushing `main` triggers GitHub Actions to auto-extract the latest `User Prompt:` and `Changes:` from `ReleaseNotes.kt`, create the annotated `v<version>` tag, compile and upload `ZnepLinkCleaner-v<version>.apk`, `ZnepLinkCleaner.bundle`, `ZnepLinkCleaner-git.zip`, and `ZnepLinkCleaner-v<version>-source.zip` to GitHub Releases, refresh `git_commits.json`, and deploy `https://linkcleaner.znep.com`.
 
 ---
 
-## Complete Release Notes & Vibe-Coding Prompt History (`v1.0.0` – `v38.0`)
+## Complete Release Notes & Vibe-Coding Prompt History (`v1.0.0` – `v40.0`)
+
+### `v40.0` (Build 40) — December 22, 2026
+**Interactive Filtered Syndication Candidates: Tap-to-Open Cards, Copy Link Action, Persistent Dialog & Highest-Match Sorting**
+- **User Prompt**:
+  > *"I want to be able to open filtered syndication candidate links from the detail page. [Selected: Tap card to open plus Copy Link button; Keep dialog open for trying other links; Sort highest headline match first]"*
+- **Changes**:
+  - Upgraded the **Syndicated Filtered Candidates** dialog from read-only text into interactive, tappable candidate cards displaying outlet, domain, `% MATCH` badge (highlighted for `>= 60%` near-matches), headline, cleaned URL preview, and WCAG-accessible exclusion reason.
+  - Tapping any filtered candidate card opens its cleaned, `UrlSecurityValidator`-checked `http://`/`https://` link in the browser while keeping the **Filtered Candidates** dialog open at the current scroll position so users can return and inspect or open additional links.
+  - Added a dedicated `48dp` **Copy Link** button on every filtered candidate card wired to `MainViewModel.copyFilteredCandidateLink()` with clipboard toast confirmation and live **`Copied!`** checkmark feedback.
+  - Sorted filtered syndication candidates by highest headline match percentage first inside `SyndicatedReprintDiscoveryEngine` (prior to the 15-item cap) and defensively in the dialog UI so strong near-matches always appear at the top above low-similarity noise.
 
 ### `v38.0` (Build 38) — December 22, 2026
 **Telemetry-Driven Network Hardening: 15s Archive Timeout, Direct `old.reddit.com` HTML, Prose-Aware CAPTCHA Detection, Encrypted Bluesky JWT Cache & Telemetry Accuracy**

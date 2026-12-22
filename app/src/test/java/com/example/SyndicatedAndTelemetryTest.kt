@@ -18,11 +18,24 @@ import com.example.model.SyndicatedSourcePlatform
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.json.JSONObject
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
+import com.example.model.SyndicatedRejectedCandidate
+import com.example.ui.components.SyndicatedRejectedDialog
+import com.example.ui.theme.CleanLinkTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -32,6 +45,9 @@ import java.util.Base64
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
 class SyndicatedAndTelemetryTest {
+
+    @get:Rule
+    val composeTestRule = createComposeRule()
 
     // ─────────────────────────────────────────────────────────────────────────────
     // Syndicated Reprint Discovery & Strict Verification Tests
@@ -268,6 +284,133 @@ class SyndicatedAndTelemetryTest {
         )
         assertTrue(bundle.contains("Original (Paywalled): https://www.seattletimes.com/"))
         assertTrue(bundle.contains("Free Reprint (The Chronicle): https://www.chronline.com/"))
+    }
+
+    @Test
+    fun `filtered syndication candidates are sorted by highest headline match before capping`() {
+        val lowMatches = (1..16).map { idx ->
+            SyndicatedRejectedCandidate(
+                url = "https://low-$idx.example.com/story",
+                domain = "low-$idx.example.com",
+                outletName = "Low Match $idx",
+                title = "Unrelated story $idx",
+                rejectionReason = "Headline too dissimilar (${10 + idx}%)",
+                headlineSimilarityPercent = 10 + idx
+            )
+        }
+        val highMatches = listOf(
+            SyndicatedRejectedCandidate(
+                url = "https://qz.com/grammarly-settles-authors-lawsuit",
+                domain = "qz.com",
+                outletName = "Quartz",
+                title = "Grammarly parent Superhuman settles authors lawsuit over A.I. tool",
+                rejectionReason = "Rejected as related coverage (60%)",
+                headlineSimilarityPercent = 60
+            ),
+            SyndicatedRejectedCandidate(
+                url = "https://dnyuz.com/2026/12/22/grammarly-and-authors-settle-lawsuit/",
+                domain = "dnyuz.com",
+                outletName = "DNYUZ",
+                title = "Grammarly and Authors Settle Lawsuit Over A.I. Tool",
+                rejectionReason = "Headline matched (80%), but lacked reprint proof",
+                headlineSimilarityPercent = 80
+            )
+        )
+
+        val sorted = SyndicatedReprintDiscoveryEngine.sortAndCapRejectedCandidates(
+            candidates = lowMatches + highMatches,
+            limit = 15
+        )
+        assertEquals(15, sorted.size)
+        assertEquals("DNYUZ", sorted[0].outletName)
+        assertEquals(80, sorted[0].headlineSimilarityPercent)
+        assertEquals("Quartz", sorted[1].outletName)
+        assertEquals(60, sorted[1].headlineSimilarityPercent)
+        assertTrue(
+            "Expected descending headline similarity order",
+            sorted.zipWithNext().all { (a, b) -> a.headlineSimilarityPercent >= b.headlineSimilarityPercent }
+        )
+    }
+
+    @Test
+    fun `filtered candidates dialog sorts highest match first opens on card tap while staying open and copies link cleanly`() {
+        val openedUrls = mutableListOf<String>()
+        val copiedCandidates = mutableListOf<SyndicatedRejectedCandidate>()
+        var dismissCount = 0
+        var copiedText by mutableStateOf<String?>(null)
+
+        val candidates = listOf(
+            SyndicatedRejectedCandidate(
+                url = "https://authorsguild.org/news/lawsuit",
+                domain = "authorsguild.org",
+                outletName = "Authors Guild",
+                title = "Authors Are Suing Grammarly",
+                rejectionReason = "Headline too dissimilar (27%)",
+                headlineSimilarityPercent = 27
+            ),
+            SyndicatedRejectedCandidate(
+                url = "https://dnyuz.com/2026/12/22/grammarly-settle/",
+                domain = "dnyuz.com",
+                outletName = "DNYUZ",
+                title = "Grammarly and Authors Settle Lawsuit Over A.I. Tool",
+                rejectionReason = "Headline matched (80%), but lacked reprint proof",
+                headlineSimilarityPercent = 80
+            ),
+            SyndicatedRejectedCandidate(
+                url = "javascript:alert(1)",
+                domain = "evil.example",
+                outletName = "Unsafe Link",
+                title = "Malicious payload",
+                rejectionReason = "Blocked",
+                headlineSimilarityPercent = 5
+            )
+        )
+
+        composeTestRule.setContent {
+            CleanLinkTheme(darkTheme = false) {
+                SyndicatedRejectedDialog(
+                    rejectedCandidates = candidates,
+                    copiedTextState = copiedText,
+                    onOpenUrl = { openedUrls.add(it) },
+                    onCopyLink = {
+                        copiedCandidates.add(it)
+                        copiedText = it.url
+                    },
+                    onDismiss = { dismissCount++ }
+                )
+            }
+        }
+
+        // Highest match (DNYUZ 80%) must appear first at index 0
+        composeTestRule.onNodeWithTag("filtered_candidate_card_0")
+            .assertIsDisplayed()
+            .assertTextContains("DNYUZ", substring = true)
+            .assertTextContains("80% MATCH", substring = true)
+
+        // Tap card 0 to open in browser — dialog MUST remain open (dismissCount == 0)
+        composeTestRule.onNodeWithTag("filtered_candidate_card_0").performClick()
+        assertEquals(listOf("https://dnyuz.com/2026/12/22/grammarly-settle/"), openedUrls)
+        assertEquals(0, dismissCount)
+        composeTestRule.onNodeWithTag("filtered_candidate_card_0").assertIsDisplayed()
+
+        // Tap Copy Link button on card 0 — copies without opening browser again or closing dialog
+        composeTestRule.onNodeWithTag("copy_filtered_candidate_button_0")
+            .assertTextContains("Copy Link", substring = true)
+            .performClick()
+        assertEquals(1, copiedCandidates.size)
+        assertEquals("https://dnyuz.com/2026/12/22/grammarly-settle/", copiedCandidates.first().url)
+        assertEquals(1, openedUrls.size)
+        assertEquals(0, dismissCount)
+        composeTestRule.onNodeWithTag("copy_filtered_candidate_button_0")
+            .assertTextContains("Copied!", substring = true)
+
+        // Unsafe javascript: candidate at index 2 must have disabled card and copy button
+        composeTestRule.onNodeWithTag("filtered_candidate_card_2").assertIsNotEnabled()
+        composeTestRule.onNodeWithTag("copy_filtered_candidate_button_2").assertIsNotEnabled()
+
+        // Explicit Close button dismisses the dialog
+        composeTestRule.onNodeWithTag("close_filtered_candidates_button").performClick()
+        assertEquals(1, dismissCount)
     }
 
     // ─────────────────────────────────────────────────────────────────────────────

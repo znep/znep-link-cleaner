@@ -59,6 +59,7 @@ import com.example.model.ArchiveValidationStatus
 import com.example.model.GiftLinkCandidate
 import com.example.model.GiftLookupState
 import com.example.model.SyndicatedLookupState
+import com.example.model.SyndicatedRejectedCandidate
 import com.example.model.SyndicatedReprintCandidate
 import com.example.ui.theme.cyberColors
 
@@ -90,6 +91,7 @@ fun InlineArchiveRecoveryContent(
     onCopyReprintLink: (SyndicatedReprintCandidate) -> Unit = {},
     onCopyReprintBundle: (SyndicatedReprintCandidate) -> Unit = {},
     onShareReprintBundle: (SyndicatedReprintCandidate) -> Unit = {},
+    onCopyRejectedLink: (SyndicatedRejectedCandidate) -> Unit = {},
     onOpenArchive: (String) -> Unit,
     onCopyCheckDetails: (ArchiveCandidate) -> Unit = {},
     onCopyFullTrace: () -> Unit = {},
@@ -302,6 +304,7 @@ fun InlineArchiveRecoveryContent(
                 onCopyReprintLink = onCopyReprintLink,
                 onCopyReprintBundle = onCopyReprintBundle,
                 onShareReprintBundle = onShareReprintBundle,
+                onCopyRejectedLink = onCopyRejectedLink,
                 onOpenUrl = onOpenArchive
             )
             if (archiveLookupState !is ArchiveLookupState.Idle) {

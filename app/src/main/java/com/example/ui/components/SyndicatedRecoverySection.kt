@@ -55,6 +55,7 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.cleaner.UrlSecurityValidator
 import com.example.model.SyndicatedLookupState
 import com.example.model.SyndicatedRejectedCandidate
 import com.example.model.SyndicatedReprintCandidate
@@ -62,6 +63,7 @@ import com.example.model.SyndicatedSourceReport
 import com.example.model.SyndicatedSourceScanStatus
 import com.example.model.WebSearchHandoffLink
 import com.example.ui.theme.cyberColors
+import java.util.Locale
 
 /**
  * Inline Syndicated Free Reprints subsection embedded inside the unified Paywall & Archive
@@ -77,6 +79,7 @@ fun InlineSyndicatedRecoverySection(
     onCopyReprintLink: (SyndicatedReprintCandidate) -> Unit,
     onCopyReprintBundle: (SyndicatedReprintCandidate) -> Unit,
     onShareReprintBundle: (SyndicatedReprintCandidate) -> Unit,
+    onCopyRejectedLink: (SyndicatedRejectedCandidate) -> Unit = {},
     onOpenUrl: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -134,6 +137,9 @@ fun InlineSyndicatedRecoverySection(
     if (showRejectedDialog) {
         SyndicatedRejectedDialog(
             rejectedCandidates = rejectedCandidates,
+            copiedTextState = copiedTextState,
+            onOpenUrl = onOpenUrl,
+            onCopyLink = onCopyRejectedLink,
             onDismiss = { showRejectedDialog = false }
         )
     }
@@ -712,16 +718,26 @@ private fun SyndicatedCandidateDiagnosticDialog(
 }
 
 @Composable
-private fun SyndicatedRejectedDialog(
+internal fun SyndicatedRejectedDialog(
     rejectedCandidates: List<SyndicatedRejectedCandidate>,
+    copiedTextState: String? = null,
+    onOpenUrl: (String) -> Unit = {},
+    onCopyLink: (SyndicatedRejectedCandidate) -> Unit = {},
     onDismiss: () -> Unit
 ) {
     val cyber = MaterialTheme.cyberColors
+    val sortedCandidates = remember(rejectedCandidates) {
+        rejectedCandidates.sortedWith(
+            compareByDescending<SyndicatedRejectedCandidate> { it.headlineSimilarityPercent }
+                .thenBy { it.outletName.lowercase(Locale.US) }
+                .thenBy { it.domain.lowercase(Locale.US) }
+        )
+    }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = {
             Text(
-                text = "Filtered Candidates (${rejectedCandidates.size})",
+                text = "Filtered Candidates (${sortedCandidates.size})",
                 style = MaterialTheme.typography.titleMedium.copy(fontFamily = FontFamily.Monospace),
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.onSurface
@@ -729,51 +745,241 @@ private fun SyndicatedRejectedDialog(
         },
         text = {
             Column(
-                modifier = Modifier.verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
+                modifier = Modifier
+                    .verticalScroll(rememberScrollState())
+                    .testTag("filtered_candidates_dialog_list"),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 Text(
-                    text = "Strict reprint verification excluded these candidates because they were paywalled, lacked full editorial text, or appeared to be related coverage rather than a syndicated reprint:",
+                    text = "Sorted by highest headline match first. Strict reprint verification excluded these candidates, but you can tap any card to open its cleaned link or copy it:",
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    lineHeight = 17.sp
                 )
-                for (rej in rejectedCandidates) {
-                    CyberCompactDivider(
-                        accentColor = cyber.cyberRailPrimary,
-                        secondaryColor = cyber.warningBorder
-                    )
-                    Text(
-                        text = "${rej.outletName} (${rej.domain}) · ${rej.headlineSimilarityPercent}% match",
-                        style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                    if (!rej.title.isNullOrBlank()) {
-                        Text(
-                            text = rej.title,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
+                sortedCandidates.forEachIndexed { index, rej ->
+                    val canOpen = UrlSecurityValidator.isSafeHttpUrl(rej.url)
+                    val isHighMatch = rej.headlineSimilarityPercent >= 60
+                    val isCopied = copiedTextState != null && copiedTextState == rej.url
+                    val displayUrl = rej.url
+                        .removePrefix("https://")
+                        .removePrefix("http://")
+                        .removePrefix("www.")
+
                     Surface(
-                        shape = RoundedCornerShape(6.dp),
-                        color = cyber.warningCalloutBg,
-                        border = BorderStroke(1.dp, cyber.warningBorder.copy(alpha = 0.8f)),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Text(
-                            text = "Reason: ${rej.rejectionReason}",
-                            style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
-                            fontWeight = FontWeight.SemiBold,
-                            color = cyber.onWarningCallout,
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp)
+                        onClick = {
+                            if (canOpen) {
+                                onOpenUrl(rej.url)
+                            }
+                        },
+                        enabled = canOpen,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("filtered_candidate_card_$index"),
+                        shape = RoundedCornerShape(10.dp),
+                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f),
+                        border = BorderStroke(
+                            width = if (isHighMatch) 1.5.dp else 1.dp,
+                            color = if (isHighMatch) {
+                                MaterialTheme.colorScheme.primary.copy(alpha = 0.85f)
+                            } else {
+                                MaterialTheme.colorScheme.outline.copy(alpha = 0.65f)
+                            }
                         )
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(10.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            // Outlet + Domain header with Match Badge and Open-in-Browser affordance
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = rej.outletName,
+                                        style = MaterialTheme.typography.labelMedium.copy(fontFamily = FontFamily.Monospace),
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Text(
+                                        text = rej.domain,
+                                        style = MaterialTheme.typography.labelSmall.copy(
+                                            fontFamily = FontFamily.Monospace,
+                                            fontSize = 10.sp
+                                        ),
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+
+                                Spacer(modifier = Modifier.width(6.dp))
+
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Surface(
+                                        shape = RoundedCornerShape(6.dp),
+                                        color = if (isHighMatch) {
+                                            MaterialTheme.colorScheme.primaryContainer
+                                        } else {
+                                            MaterialTheme.colorScheme.surface
+                                        },
+                                        border = BorderStroke(
+                                            1.dp,
+                                            if (isHighMatch) {
+                                                MaterialTheme.colorScheme.primary.copy(alpha = 0.7f)
+                                            } else {
+                                                MaterialTheme.colorScheme.outline.copy(alpha = 0.65f)
+                                            }
+                                        )
+                                    ) {
+                                        Text(
+                                            text = "${rej.headlineSimilarityPercent}% MATCH",
+                                            style = MaterialTheme.typography.labelSmall.copy(
+                                                fontFamily = FontFamily.Monospace,
+                                                fontSize = 9.5.sp
+                                            ),
+                                            fontWeight = FontWeight.Bold,
+                                            color = if (isHighMatch) {
+                                                MaterialTheme.colorScheme.onPrimaryContainer
+                                            } else {
+                                                MaterialTheme.colorScheme.onSurfaceVariant
+                                            },
+                                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                        )
+                                    }
+
+                                    if (canOpen) {
+                                        Icon(
+                                            imageVector = Icons.AutoMirrored.Filled.OpenInNew,
+                                            contentDescription = "Open ${rej.outletName} link in browser",
+                                            tint = MaterialTheme.colorScheme.primary,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                    }
+                                }
+                            }
+
+                            if (!rej.title.isNullOrBlank()) {
+                                Text(
+                                    text = rej.title,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    fontWeight = FontWeight.Medium,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    lineHeight = 17.sp
+                                )
+                            }
+
+                            Text(
+                                text = displayUrl,
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    fontFamily = FontFamily.Monospace,
+                                    fontSize = 10.sp
+                                ),
+                                color = MaterialTheme.colorScheme.primary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+
+                            Surface(
+                                shape = RoundedCornerShape(6.dp),
+                                color = cyber.warningCalloutBg,
+                                border = BorderStroke(1.dp, cyber.warningBorder.copy(alpha = 0.8f)),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text(
+                                    text = "Reason: ${rej.rejectionReason}",
+                                    style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = cyber.onWarningCallout,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp)
+                                )
+                            }
+
+                            // Action Footer: Tap-to-open hint + 48dp dedicated Copy Link button
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = if (canOpen) "Tap card to open ↗" else "Blocked unsafe URL",
+                                    style = MaterialTheme.typography.labelSmall.copy(
+                                        fontFamily = FontFamily.Monospace,
+                                        fontSize = 10.sp
+                                    ),
+                                    fontWeight = FontWeight.Bold,
+                                    color = if (canOpen) MaterialTheme.colorScheme.primary else cyber.dangerText,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f)
+                                )
+
+                                Spacer(modifier = Modifier.width(8.dp))
+
+                                OutlinedButton(
+                                    onClick = {
+                                        if (canOpen) {
+                                            onCopyLink(rej)
+                                        }
+                                    },
+                                    enabled = canOpen,
+                                    modifier = Modifier
+                                        .height(48.dp)
+                                        .testTag("copy_filtered_candidate_button_$index"),
+                                    shape = RoundedCornerShape(8.dp),
+                                    contentPadding = PaddingValues(horizontal = 12.dp),
+                                    colors = ButtonDefaults.outlinedButtonColors(
+                                        containerColor = if (isCopied) {
+                                            cyber.successCalloutBg
+                                        } else {
+                                            MaterialTheme.colorScheme.surface
+                                        },
+                                        contentColor = if (isCopied) {
+                                            cyber.onSuccessCallout
+                                        } else {
+                                            MaterialTheme.colorScheme.onSurface
+                                        }
+                                    ),
+                                    border = BorderStroke(
+                                        1.dp,
+                                        if (isCopied) {
+                                            cyber.successBorder
+                                        } else {
+                                            MaterialTheme.colorScheme.outline.copy(alpha = 0.7f)
+                                        }
+                                    )
+                                ) {
+                                    Icon(
+                                        imageVector = if (isCopied) Icons.Default.Check else Icons.Default.ContentCopy,
+                                        contentDescription = "Copy ${rej.outletName} link",
+                                        modifier = Modifier.size(14.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text(
+                                        text = if (isCopied) "Copied!" else "Copy Link",
+                                        style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
+                                        fontWeight = FontWeight.Bold,
+                                        maxLines = 1
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
             }
         },
         confirmButton = {
-            TextButton(onClick = onDismiss) {
+            TextButton(
+                onClick = onDismiss,
+                modifier = Modifier.testTag("close_filtered_candidates_button")
+            ) {
                 Text("Close", fontWeight = FontWeight.Bold)
             }
         }

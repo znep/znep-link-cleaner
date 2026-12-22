@@ -245,6 +245,7 @@ fun MainScreen(viewModel: MainViewModel) {
                         onCopyReprintLink = { viewModel.copySyndicatedReprintLink(it) },
                         onCopyReprintBundle = { viewModel.copySyndicatedBundle(it) },
                         onShareReprintBundle = { viewModel.shareSyndicatedBundle(context, it) },
+                        onCopyRejectedLink = { viewModel.copyFilteredCandidateLink(it) },
                         onCopyCheckDetails = { viewModel.copyArchiveCheckDetails(it) },
                         onCopyFullTrace = { viewModel.copyCondensedNetworkTrace() },
                         onOpenBlueskySettings = { selectedTab = MainTab.RULES },

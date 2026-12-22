@@ -1,9 +1,19 @@
 # Changelog — ZnepLinkCleaner (`com.znep.linkcleaner`)
 
 > **VIBE-CODED PROOF OF CONCEPT • MIT-0 LICENSE**
-> Every release of **ZnepLinkCleaner** ([https://linkcleaner.znep.com](https://linkcleaner.znep.com) | Public GitHub: **[https://github.com/znep/znep-link-cleaner](https://github.com/znep/znep-link-cleaner)** | License: **[MIT-0](LICENSE)** & **[Brand/AI Notice](NOTICE)**) is built iteratively via natural-language prompts. This changelog records every functional release (`v1.0.0` through `v38.0`), the exact user prompt that modified the application, and the resulting engineering changes.
+> Every release of **ZnepLinkCleaner** ([https://linkcleaner.znep.com](https://linkcleaner.znep.com) | Public GitHub: **[https://github.com/znep/znep-link-cleaner](https://github.com/znep/znep-link-cleaner)** | License: **[MIT-0](LICENSE)** & **[Brand/AI Notice](NOTICE)**) is built iteratively via natural-language prompts. This changelog records every functional release (`v1.0.0` through `v40.0`), the exact user prompt that modified the application, and the resulting engineering changes.
 
 ---
+
+## [v40.0] — Build 40 (December 22, 2026)
+### Interactive Filtered Syndication Candidates: Tap-to-Open Cards, Copy Link Action, Persistent Dialog & Highest-Match Sorting
+- **Triggering User Prompt**:
+  > *"I want to be able to open filtered syndication candidate links from the detail page. [Selected: Tap card to open plus Copy Link button; Keep dialog open for trying other links; Sort highest headline match first]"*
+- **Highlights**:
+  - Upgraded the **Syndicated Filtered Candidates** dialog from read-only text into interactive, tappable candidate cards displaying outlet, domain, `% MATCH` badge (highlighted for `>= 60%` near-matches), headline, cleaned URL preview, and WCAG-accessible exclusion reason.
+  - Tapping any filtered candidate card opens its cleaned, `UrlSecurityValidator`-checked `http://`/`https://` link in the browser while keeping the **Filtered Candidates** dialog open at the current scroll position so users can return and inspect or open additional links.
+  - Added a dedicated `48dp` **Copy Link** button on every filtered candidate card wired to `MainViewModel.copyFilteredCandidateLink()` with clipboard toast confirmation and live **`Copied!`** checkmark feedback.
+  - Sorted filtered syndication candidates by highest headline match percentage first inside `SyndicatedReprintDiscoveryEngine` (prior to the 15-item cap) and defensively in the dialog UI so strong near-matches always appear at the top above low-similarity noise.
 
 ## [v38.0] — Build 38 (December 22, 2026)
 ### Telemetry-Driven Network Hardening: 15s Archive Timeout, Direct `old.reddit.com` HTML, Prose-Aware CAPTCHA Detection, Encrypted Bluesky JWT Cache & Telemetry Accuracy

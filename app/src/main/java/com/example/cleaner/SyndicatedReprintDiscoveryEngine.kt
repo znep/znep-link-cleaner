@@ -20,6 +20,7 @@ import java.net.URLDecoder
 import java.net.URLEncoder
 import java.nio.charset.StandardCharsets
 import java.util.Base64
+import java.util.Locale
 import java.util.concurrent.TimeUnit
 
 /**
@@ -566,7 +567,7 @@ object SyndicatedReprintDiscoveryEngine {
                 fingerprintHeadline = fingerprint.headline,
                 sourceReports = finalizedReports,
                 candidates = emptyList(),
-                rejectedCandidates = rejectedList.take(12),
+                rejectedCandidates = sortAndCapRejectedCandidates(rejectedList, limit = 12),
                 webSearchLinks = webSearchLinks
             )
         }
@@ -623,9 +624,22 @@ object SyndicatedReprintDiscoveryEngine {
             fingerprintHeadline = fingerprint.headline,
             sourceReports = finalizedReports,
             candidates = verifiedCandidates,
-            rejectedCandidates = rejectedList.take(15),
+            rejectedCandidates = sortAndCapRejectedCandidates(rejectedList, limit = 15),
             webSearchLinks = webSearchLinks
         )
+    }
+
+    internal fun sortAndCapRejectedCandidates(
+        candidates: List<SyndicatedRejectedCandidate>,
+        limit: Int = 15
+    ): List<SyndicatedRejectedCandidate> {
+        return candidates
+            .sortedWith(
+                compareByDescending<SyndicatedRejectedCandidate> { it.headlineSimilarityPercent }
+                    .thenBy { it.outletName.lowercase(Locale.US) }
+                    .thenBy { it.domain.lowercase(Locale.US) }
+            )
+            .take(limit)
     }
 
     // ─────────────────────────────────────────────────────────────────────────────

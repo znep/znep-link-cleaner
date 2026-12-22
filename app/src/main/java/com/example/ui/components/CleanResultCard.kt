@@ -66,6 +66,7 @@ import com.example.model.SecurityAdvisory
 import com.example.model.SecuritySeverity
 import com.example.model.StrippedParam
 import com.example.model.SyndicatedLookupState
+import com.example.model.SyndicatedRejectedCandidate
 import com.example.model.SyndicatedReprintCandidate
 import com.example.ui.theme.cyberColors
 
@@ -96,6 +97,7 @@ fun CleanResultCard(
     onCopyReprintLink: (SyndicatedReprintCandidate) -> Unit = {},
     onCopyReprintBundle: (SyndicatedReprintCandidate) -> Unit = {},
     onShareReprintBundle: (SyndicatedReprintCandidate) -> Unit = {},
+    onCopyRejectedLink: (SyndicatedRejectedCandidate) -> Unit = {},
     onCopyCheckDetails: (ArchiveCandidate) -> Unit = {},
     onCopyFullTrace: () -> Unit = {},
     onOpenBlueskySettings: () -> Unit = {},
@@ -982,6 +984,7 @@ fun CleanResultCard(
                     onCopyReprintLink = onCopyReprintLink,
                     onCopyReprintBundle = onCopyReprintBundle,
                     onShareReprintBundle = onShareReprintBundle,
+                    onCopyRejectedLink = onCopyRejectedLink,
                     onOpenArchive = onOpenBrowser,
                     onCopyCheckDetails = onCopyCheckDetails,
                     onCopyFullTrace = onCopyFullTrace,

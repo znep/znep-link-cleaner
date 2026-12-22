@@ -34,6 +34,24 @@ object ReleaseHistory {
 
     val RELEASES = listOf(
         ReleaseNote(
+            version = "40.0",
+            buildNumber = 40,
+            releaseDate = "December 22, 2026",
+            title = "Interactive Filtered Syndication Candidates: Tap-to-Open Cards, Copy Link Action, Persistent Dialog & Highest-Match Sorting",
+            userPrompt = "I want to be able to open filtered syndication candidate links from the detail page. [Selected: Tap card to open plus Copy Link button; Keep dialog open for trying other links; Sort highest headline match first]",
+            highlights = listOf(
+                "Upgraded the Syndicated Filtered Candidates dialog from read-only text into interactive, tappable candidate cards showing outlet, domain, % MATCH badge (with primary highlight for >=60% near-matches), headline, cleaned URL preview, and WCAG-accessible exclusion reason",
+                "Tapping any filtered candidate card opens its cleaned, UrlSecurityValidator-checked http/https link directly in your browser while keeping the Filtered Candidates dialog open at your current scroll position so you can return and try additional candidates",
+                "Added a dedicated 48dp Copy Link button on every filtered candidate card wired to MainViewModel.copyFilteredCandidateLink() with clipboard toast feedback and live Copied! checkmark synchronization",
+                "Sorted filtered syndication candidates by highest headline match percentage first inside SyndicatedReprintDiscoveryEngine (before applying the 15-item cap) and defensively inside the dialog UI so strong near-matches (e.g., 60%-80% matches) always surface at the top above low-similarity noise"
+            ),
+            technicalDetails = listOf(
+                "Updated SyndicatedReprintDiscoveryEngine.kt (added internal sortAndCapRejectedCandidates sorting descending by headlineSimilarityPercent before list capping)",
+                "Updated SyndicatedRecoverySection.kt (redesigned SyndicatedRejectedDialog with match-sorted clickable Surface cards, persistent dialog state on open, URL preview, and 48dp Copy Link buttons), MainViewModel.kt (copyFilteredCandidateLink), MainScreen.kt, CleanScreen.kt, CleanResultCard.kt, and ArchiveRecoverySection.kt",
+                "Added unit & Robolectric UI tests in SyndicatedAndTelemetryTest.kt, updated ReleaseNotes.kt, README.md, CHANGELOG.md, download_portal/index.html, and download_portal/repo.html; bumped versionCode to 40 / versionName to 40.0"
+            )
+        ),
+        ReleaseNote(
             version = "38.0",
             buildNumber = 38,
             releaseDate = "December 22, 2026",

@@ -25,8 +25,8 @@ android {
     applicationId = "com.znep.linkcleaner"
     minSdk = 24
     targetSdk = 36
-    versionCode = 38
-    versionName = "38.0"
+    versionCode = 40
+    versionName = "40.0"
 
     // Use a deterministic build stamp so BuildConfig stays cacheable across release bundle builds
     buildConfigField("String", "BUILD_TIME", "\"2026-12-22 UTC\"")

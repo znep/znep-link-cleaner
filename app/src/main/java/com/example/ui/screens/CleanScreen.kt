@@ -64,6 +64,7 @@ import com.example.model.CleanResult
 import com.example.model.GiftLinkCandidate
 import com.example.model.GiftLookupState
 import com.example.model.SyndicatedLookupState
+import com.example.model.SyndicatedRejectedCandidate
 import com.example.model.SyndicatedReprintCandidate
 import com.example.ui.SampleType
 import com.example.ui.components.CleanResultCard
@@ -100,6 +101,7 @@ fun CleanScreen(
     onCopyReprintLink: (SyndicatedReprintCandidate) -> Unit = {},
     onCopyReprintBundle: (SyndicatedReprintCandidate) -> Unit = {},
     onShareReprintBundle: (SyndicatedReprintCandidate) -> Unit = {},
+    onCopyRejectedLink: (SyndicatedRejectedCandidate) -> Unit = {},
     onCopyCheckDetails: (ArchiveCandidate) -> Unit = {},
     onCopyFullTrace: () -> Unit = {},
     onOpenBlueskySettings: () -> Unit = {},
@@ -467,6 +469,7 @@ fun CleanScreen(
                 onCopyReprintLink = onCopyReprintLink,
                 onCopyReprintBundle = onCopyReprintBundle,
                 onShareReprintBundle = onShareReprintBundle,
+                onCopyRejectedLink = onCopyRejectedLink,
                 onCopyCheckDetails = onCopyCheckDetails,
                 onCopyFullTrace = onCopyFullTrace,
                 onOpenBlueskySettings = onOpenBlueskySettings,
