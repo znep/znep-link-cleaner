@@ -25,7 +25,6 @@ import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.Link
 import androidx.compose.material.icons.outlined.QueryStats
 import androidx.compose.material.icons.outlined.Shield
-import androidx.compose.material3.CenterAlignedTopAppBar
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -37,6 +36,7 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -53,7 +53,17 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.material3.minimumInteractiveComponentSize
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.ui.glitchr.HoloPrism3DShell
 import com.example.ui.screens.CleanScreen
 import com.example.ui.screens.HistoryScreen
 import com.example.ui.screens.NetworkStatsScreen
@@ -99,12 +109,17 @@ fun MainScreen(viewModel: MainViewModel) {
     val strictMode by viewModel.strictMode.collectAsStateWithLifecycle()
     val enableFacebookWebView by viewModel.enableFacebookWebViewExpansion.collectAsStateWithLifecycle()
     val offlineOnlyMode by viewModel.offlineOnlyMode.collectAsStateWithLifecycle()
+    val enableGlitchrOverlay by viewModel.enableGlitchrOverlay.collectAsStateWithLifecycle()
+    val isNetworkActivityRunning by viewModel.isNetworkActivityRunning.collectAsStateWithLifecycle()
     val blueskyCredentialState by viewModel.blueskyCredentialState.collectAsStateWithLifecycle()
     val redditProfileState by viewModel.redditProfileState.collectAsStateWithLifecycle()
     val showRedditLoginDialog by viewModel.showRedditLoginDialog.collectAsStateWithLifecycle()
     val networkTraceEntries by viewModel.networkTraceEntries.collectAsStateWithLifecycle()
     val condensedNetworkTrace = remember(networkTraceEntries) {
         viewModel.buildCondensedNetworkTrace()
+    }
+    val strippedTrackerTokens = remember(cleanResult) {
+        cleanResult?.strippedParams?.map { it.key }.orEmpty()
     }
 
     // Handle ViewModel events
@@ -143,7 +158,7 @@ fun MainScreen(viewModel: MainViewModel) {
     Scaffold(
         topBar = {
             Column {
-                CenterAlignedTopAppBar(
+                TopAppBar(
                     title = {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             com.example.ui.components.ZlcLogo(
@@ -153,11 +168,13 @@ fun MainScreen(viewModel: MainViewModel) {
                             Spacer(modifier = Modifier.width(8.dp))
                             Text(
                                 text = "ZnepLinkCleaner",
-                                style = MaterialTheme.typography.titleLarge,
+                                style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onSurface
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
-                            Spacer(modifier = Modifier.width(8.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
                             Surface(
                                 shape = RoundedCornerShape(6.dp),
                                 color = MaterialTheme.colorScheme.primaryContainer,
@@ -173,7 +190,59 @@ fun MainScreen(viewModel: MainViewModel) {
                             }
                         }
                     },
-                    colors = TopAppBarDefaults.centerAlignedTopAppBarColors(
+                    actions = {
+                        Box(
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                .clip(RoundedCornerShape(10.dp))
+                                .clickable(
+                                    role = Role.Switch,
+                                    onClick = { viewModel.setEnableGlitchrOverlay(!enableGlitchrOverlay) }
+                                )
+                                .semantics {
+                                    contentDescription = if (enableGlitchrOverlay) {
+                                        "Disable 3D Glitchr network overlay"
+                                    } else {
+                                        "Enable 3D Glitchr network overlay"
+                                    }
+                                }
+                                .testTag("glitchr_fx_topbar_toggle"),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Surface(
+                                shape = RoundedCornerShape(7.dp),
+                                color = if (enableGlitchrOverlay) {
+                                    MaterialTheme.colorScheme.primaryContainer
+                                } else {
+                                    MaterialTheme.colorScheme.surfaceVariant
+                                },
+                                border = BorderStroke(
+                                    width = 1.dp,
+                                    color = if (enableGlitchrOverlay) {
+                                        MaterialTheme.colorScheme.primary.copy(alpha = 0.85f)
+                                    } else {
+                                        MaterialTheme.colorScheme.outline.copy(alpha = 0.55f)
+                                    }
+                                )
+                            ) {
+                                Text(
+                                    text = if (enableGlitchrOverlay) "3D:ON" else "3D:OFF",
+                                    style = MaterialTheme.typography.labelSmall.copy(
+                                        fontFamily = FontFamily.Monospace
+                                    ),
+                                    fontWeight = FontWeight.Bold,
+                                    color = if (enableGlitchrOverlay) {
+                                        MaterialTheme.colorScheme.onPrimaryContainer
+                                    } else {
+                                        MaterialTheme.colorScheme.onSurfaceVariant
+                                    },
+                                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
+                                )
+                            }
+                        }
+                    },
+                    colors = TopAppBarDefaults.topAppBarColors(
                         containerColor = MaterialTheme.colorScheme.surface
                     )
                 )
@@ -208,7 +277,12 @@ fun MainScreen(viewModel: MainViewModel) {
         snackbarHost = { SnackbarHost(snackbarHostState) },
         contentWindowInsets = WindowInsets(0, 0, 0, 0)
     ) { innerPadding ->
-        Box(
+        HoloPrism3DShell(
+            enabled = enableGlitchrOverlay,
+            isNetworkActive = isNetworkActivityRunning,
+            liveEvents = viewModel.liveNetworkEvents,
+            successSignals = viewModel.glitchrSuccessSignals,
+            strippedTrackerTokens = strippedTrackerTokens,
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
@@ -282,6 +356,7 @@ fun MainScreen(viewModel: MainViewModel) {
                         strictMode = strictMode,
                         enableFacebookWebView = enableFacebookWebView,
                         offlineOnlyMode = offlineOnlyMode,
+                        enableGlitchrOverlay = enableGlitchrOverlay,
                         blueskyCredentialState = blueskyCredentialState,
                         redditProfileState = redditProfileState,
                         networkTraceCount = networkTraceEntries.size,
@@ -293,6 +368,7 @@ fun MainScreen(viewModel: MainViewModel) {
                         onStrictModeChanged = { viewModel.setStrictMode(it) },
                         onEnableFacebookWebViewChanged = { viewModel.setEnableFacebookWebViewExpansion(it) },
                         onOfflineOnlyModeChanged = { viewModel.setOfflineOnlyMode(it) },
+                        onEnableGlitchrOverlayChanged = { viewModel.setEnableGlitchrOverlay(it) },
                         onSaveBlueskyCredentials = { handle, appPassword ->
                             viewModel.verifyAndSaveBlueskyCredentials(handle, appPassword)
                         },

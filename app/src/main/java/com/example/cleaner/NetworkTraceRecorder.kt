@@ -1,7 +1,11 @@
 package com.example.cleaner
 
+import kotlinx.coroutines.channels.BufferOverflow
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -35,6 +39,11 @@ enum class NetworkRequestOutcome(val label: String) {
         get() = this == BLOCKED || this == RATE_LIMITED || this == ERROR
 }
 
+data class NetworkTraceEvent(
+    val entry: NetworkTraceEntry,
+    val outcome: NetworkRequestOutcome
+)
+
 /**
  * In-memory ring buffer + central telemetry hook recording condensed metadata for all outbound
  * network requests/responses across shortlink expansion, paywall/region probes, WebView resolution,
@@ -61,6 +70,13 @@ object NetworkTraceRecorder {
 
     private val _entries = MutableStateFlow<List<NetworkTraceEntry>>(emptyList())
     val entries: StateFlow<List<NetworkTraceEntry>> = _entries.asStateFlow()
+
+    private val _liveEvents = MutableSharedFlow<NetworkTraceEvent>(
+        replay = 0,
+        extraBufferCapacity = 64,
+        onBufferOverflow = BufferOverflow.DROP_OLDEST
+    )
+    val liveEvents: SharedFlow<NetworkTraceEvent> = _liveEvents.asSharedFlow()
 
     fun setPersistenceListener(listener: ((NetworkTraceEntry, NetworkRequestOutcome) -> Unit)?) {
         persistenceListener = listener
@@ -165,6 +181,7 @@ object NetworkTraceRecorder {
             _entries.value = buffer.toList()
         }
         val outcome = classifyOutcome(entry.statusCode, entry.note, entry.responsePreview)
+        _liveEvents.tryEmit(NetworkTraceEvent(entry = entry, outcome = outcome))
         persistenceListener?.invoke(entry, outcome)
         return entry
     }

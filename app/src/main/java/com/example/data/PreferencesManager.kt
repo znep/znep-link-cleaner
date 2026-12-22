@@ -36,6 +36,11 @@ class PreferencesManager(context: Context) {
         MutableStateFlow(prefs.getBoolean(KEY_OFFLINE_ONLY_MODE, false))
     val offlineOnlyMode: StateFlow<Boolean> = _offlineOnlyMode.asStateFlow()
 
+    // UX Visual FX: Holo-Prism 3D Breach Cyberpunk Glitchr Overlay (active during network ops only)
+    private val _enableGlitchrOverlay =
+        MutableStateFlow(prefs.getBoolean(KEY_ENABLE_GLITCHR_OVERLAY, true))
+    val enableGlitchrOverlay: StateFlow<Boolean> = _enableGlitchrOverlay.asStateFlow()
+
     fun setAutoCopyOnShare(enabled: Boolean) {
         prefs.edit().putBoolean(KEY_AUTO_COPY, enabled).apply()
         _autoCopyOnShare.value = enabled
@@ -71,6 +76,11 @@ class PreferencesManager(context: Context) {
         _offlineOnlyMode.value = enabled
     }
 
+    fun setEnableGlitchrOverlay(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_ENABLE_GLITCHR_OVERLAY, enabled).apply()
+        _enableGlitchrOverlay.value = enabled
+    }
+
     companion object {
         private const val KEY_AUTO_COPY = "auto_copy_on_share"
         private const val KEY_AUTO_CLOSE = "auto_close_after_reshare"
@@ -79,5 +89,6 @@ class PreferencesManager(context: Context) {
         private const val KEY_STRICT_MODE = "strict_mode"
         private const val KEY_ENABLE_FB_WEBVIEW = "enable_fb_webview_expansion"
         private const val KEY_OFFLINE_ONLY_MODE = "offline_only_mode"
+        private const val KEY_ENABLE_GLITCHR_OVERLAY = "enable_glitchr_overlay"
     }
 }

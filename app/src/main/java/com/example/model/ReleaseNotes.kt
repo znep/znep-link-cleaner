@@ -34,6 +34,25 @@ object ReleaseHistory {
 
     val RELEASES = listOf(
         ReleaseNote(
+            version = "41.0",
+            buildNumber = 41,
+            releaseDate = "December 22, 2026",
+            title = "Holo-Prism 3D Breach Cyberpunk Glitchr Overlay: Telemetry-Encoded 3D Request Objects, Dripping Margin Trails, Grand 3D Torus Victories & Zero Steady-State Impact",
+            userPrompt = "I'd like an overlay on top of the UX that makes it more cyber punk glitchr style, with a toggle to disable it and clean architecture. It should animate when network operations are being done but not impact steady state. Be creative, consider shaking and shifting, dripping or sliding text trails, and creative rendering of each network request as motion. Successes should be grand. Present some mockups to pick from. / Show me animated versions and add an option includes more 3d effects. / I like Option 4: Holo-Prism 3D Breach, but include more technical details as part of the 3d objects to ensure they have meaning. Ensure the changes don't negatively impact the finished idle display.",
+            highlights = listOf(
+                "Added the modular, toggleable Holo-Prism 3D Breach Cyberpunk Glitchr Overlay (ui/glitchr/) that ignites exclusively during live network operations (shortlink expansion, Amazon product-name lookups, paywall/access probes, archive lookups, gift-link discovery, and syndicated reprint searches) and completely shuts down its frame clock, 3D transforms, and Canvas layer at steady state for zero idle impact",
+                "Encoded real technical HTTP telemetry into every flying 3D wireframe object via a central non-blocking NetworkTraceRecorder.liveEvents stream: 3D geometry maps to operation category (Octahedron = Expand/WebView/Amazon, Cube = Archive, Diamond Prism = Gift, Tetrahedron = Reprint, Hex Scanner = Access), neon palette maps to HTTP status/outcome, 3D scale + nested inner core map to response payload bytes (>= 8 KB), spin velocity & pulsing amber rings map to real latency (>= 800ms), 3xx redirects project forked laser vectors, and each moving object carries a crisp 2-line monospace HUD readout (METHOD STATUS · HOST / LATENCY · BYTES or → REDIRECT TARGET)",
+                "Added a receding 3D synthwave perspective depth grid, perspective-scaled dripping vertical margin trails displaying real stripped tracker keys, hosts, MIME types, and HTTP codes, plus bounded spring-damped 3D parallax card tilt and micro-seismic shake impulses that decay back to exact zero identity transform on idle",
+                "Built a truthful Grand 3D Success Finale featuring an expanding, depth-shaded rotating 3D wireframe neon torus shockwave, radially tumbling 3D neon voxel shards scaled to win metrics, and a multi-layer extruded 3D holographic victory banner—strictly gated to verified network wins (never firing on unchanged or failed operations)",
+                "Added a persistent disable toggle (enableGlitchrOverlay, enabled by default) accessible both as a 48dp '3D:ON / 3D:OFF' quick-toggle pill in the Top App Bar and as a switch in Protection settings, immediately tearing down all overlay layers and resetting viewport transforms when disabled"
+            ),
+            technicalDetails = listOf(
+                "Added Glitchr3DMath.kt (stateless Rx/Ry/Rz rotation, camera-plane-safe perspective projection, canonical polyhedra & torus meshes), GlitchrFxModels.kt (GlitchrTelemetryMapper & truthful GlitchrSuccessEvaluator), GlitchrFxStateHolder.kt (GlitchrSimulationEngine with strict isDormant steady-state teardown), and HoloPrism3DOverlay.kt (event-driven withFrameNanos HoloPrism3DShell & pass-through 3D Canvas renderer)",
+                "Updated NetworkTraceRecorder.kt (liveEvents SharedFlow), PreferencesManager.kt (enableGlitchrOverlay), MainViewModel.kt (isNetworkActivityRunning, _isCheckingAccess, glitchrSuccessSignals), MainScreen.kt (TopAppBar 3D:ON/OFF toggle & HoloPrism3DShell wrapper), and RulesScreen.kt (Holo-Prism 3D Glitchr Overlay switch)",
+                "Added unit tests in Glitchr3DOverlayTest.kt, updated ReleaseNotes.kt, README.md, CHANGELOG.md, download_portal/index.html, and download_portal/repo.html; bumped versionCode to 41 / versionName to 41.0"
+            )
+        ),
+        ReleaseNote(
             version = "40.0",
             buildNumber = 40,
             releaseDate = "December 22, 2026",

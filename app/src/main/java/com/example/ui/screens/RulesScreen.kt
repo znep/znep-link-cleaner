@@ -90,6 +90,7 @@ fun RulesScreen(
     strictMode: Boolean,
     enableFacebookWebView: Boolean,
     offlineOnlyMode: Boolean = false,
+    enableGlitchrOverlay: Boolean = true,
     blueskyCredentialState: BlueskyCredentialState = BlueskyCredentialState(),
     redditProfileState: RedditProfileSessionState = RedditProfileSessionState(),
     networkTraceCount: Int = 0,
@@ -101,6 +102,7 @@ fun RulesScreen(
     onStrictModeChanged: (Boolean) -> Unit,
     onEnableFacebookWebViewChanged: (Boolean) -> Unit,
     onOfflineOnlyModeChanged: (Boolean) -> Unit = {},
+    onEnableGlitchrOverlayChanged: (Boolean) -> Unit = {},
     onSaveBlueskyCredentials: (String, String) -> Unit = { _, _ -> },
     onClearBlueskyCredentials: () -> Unit = {},
     onOpenRedditLogin: () -> Unit = {},
@@ -243,6 +245,14 @@ fun RulesScreen(
                         subtitle = "Never make automatic outbound HTTP/WebView connections for untrusted shortlinks (prevents canary token triggering & IP leaks; allows manual on-demand expansion)",
                         checked = offlineOnlyMode,
                         onCheckedChange = onOfflineOnlyModeChanged
+                    )
+                    Spacer(modifier = Modifier.height(14.dp))
+                    SettingToggleRow(
+                        title = "Holo-Prism 3D Glitchr Overlay",
+                        subtitle = "Animate live HTTP requests as telemetry-encoded 3D wireframes, dripping margin trails, and grand 3D torus victories during active network operations (zero steady-state idle overhead)",
+                        checked = enableGlitchrOverlay,
+                        onCheckedChange = onEnableGlitchrOverlayChanged,
+                        switchTestTag = "glitchr_overlay_switch"
                     )
                 }
             }
@@ -1437,7 +1447,8 @@ private fun SettingToggleRow(
     title: String,
     subtitle: String,
     checked: Boolean,
-    onCheckedChange: (Boolean) -> Unit
+    onCheckedChange: (Boolean) -> Unit,
+    switchTestTag: String? = null
 ) {
     Row(
         modifier = Modifier.fillMaxWidth(),
@@ -1462,6 +1473,7 @@ private fun SettingToggleRow(
         Switch(
             checked = checked,
             onCheckedChange = onCheckedChange,
+            modifier = if (switchTestTag != null) Modifier.testTag(switchTestTag) else Modifier,
             colors = SwitchDefaults.colors(
                 checkedThumbColor = MaterialTheme.colorScheme.onPrimary,
                 checkedTrackColor = MaterialTheme.colorScheme.primary

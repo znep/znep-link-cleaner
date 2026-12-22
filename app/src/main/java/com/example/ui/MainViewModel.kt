@@ -51,8 +51,12 @@ import com.example.model.SyndicatedSourcePlatform
 import com.example.model.SyndicatedSourceReport
 import com.example.model.SyndicatedSourceScanStatus
 import com.example.ui.components.formatSingleArchiveCheckDetails
+import com.example.cleaner.NetworkTraceEvent
+import com.example.ui.glitchr.GlitchrSuccessEvaluator
+import com.example.ui.glitchr.GlitchrSuccessSignal
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -60,10 +64,12 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.util.concurrent.atomic.AtomicLong
 
 sealed class UiEvent {
     data class ShowToast(val message: String) : UiEvent()
@@ -102,6 +108,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val strictMode = prefs.strictMode
     val enableFacebookWebViewExpansion = prefs.enableFacebookWebViewExpansion
     val offlineOnlyMode = prefs.offlineOnlyMode
+    val enableGlitchrOverlay = prefs.enableGlitchrOverlay
     val blueskyCredentialState: StateFlow<BlueskyCredentialState> = blueskyCredentialsStore.state
     val redditProfileState: StateFlow<RedditProfileSessionState> = redditProfileManager.state
 
@@ -148,7 +155,32 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val _syndicatedLookupState = MutableStateFlow<SyndicatedLookupState>(SyndicatedLookupState.Idle)
     val syndicatedLookupState: StateFlow<SyndicatedLookupState> = _syndicatedLookupState.asStateFlow()
 
+    private val _isCheckingAccess = MutableStateFlow(false)
+
     val networkTraceEntries: StateFlow<List<NetworkTraceEntry>> = NetworkTraceRecorder.entries
+    val liveNetworkEvents: SharedFlow<NetworkTraceEvent> = NetworkTraceRecorder.liveEvents
+
+    val isNetworkActivityRunning: StateFlow<Boolean> = combine(
+        _isExpanding,
+        _isCheckingAccess,
+        _archiveLookupState,
+        _giftLookupState,
+        _syndicatedLookupState
+    ) { expanding, checkingAccess, archiveState, giftState, syndicatedState ->
+        expanding ||
+            checkingAccess ||
+            archiveState is ArchiveLookupState.Searching ||
+            giftState is GiftLookupState.Searching ||
+            syndicatedState is SyndicatedLookupState.Searching
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000L), false)
+
+    private val glitchrSuccessIdGen = AtomicLong(0L)
+    private val _glitchrSuccessSignals = MutableSharedFlow<GlitchrSuccessSignal>(
+        replay = 0,
+        extraBufferCapacity = 8,
+        onBufferOverflow = BufferOverflow.DROP_OLDEST
+    )
+    val glitchrSuccessSignals: SharedFlow<GlitchrSuccessSignal> = _glitchrSuccessSignals.asSharedFlow()
 
     private var accessCheckJob: Job? = null
     private var archiveLookupJob: Job? = null
@@ -194,6 +226,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         _inputText.value = ""
         _cleanResult.value = null
         _isExpanding.value = false
+        _isCheckingAccess.value = false
         _isFromShareIntent.value = false
         _accessAssessment.value = null
         _archiveLookupState.value = ArchiveLookupState.Idle
@@ -252,6 +285,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 )
                 _cleanResult.value = expandedResult
                 _isExpanding.value = false
+
+                emitGlitchrSuccessIfEarned(
+                    GlitchrSuccessEvaluator.evaluateExpandedCleanResult(
+                        result = expandedResult,
+                        signalId = glitchrSuccessIdGen.incrementAndGet()
+                    )
+                )
 
                 saveResultToDatabase(expandedResult)
                 handleAutoCopy(expandedResult, isSharedIntent)
@@ -338,6 +378,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             )
             _cleanResult.value = expandedResult
             _isExpanding.value = false
+            emitGlitchrSuccessIfEarned(
+                GlitchrSuccessEvaluator.evaluateExpandedCleanResult(
+                    result = expandedResult,
+                    signalId = glitchrSuccessIdGen.incrementAndGet()
+                )
+            )
             saveResultToDatabase(expandedResult)
             startAccessAssessment(expandedResult.cleanedUrl, offlineOnlyMode = false)
         }
@@ -366,11 +412,18 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
         if (!offlineOnlyMode) {
             accessCheckJob = viewModelScope.launch {
-                val liveResult = AccessRestrictionDetector.assessLive(cleanedUrl, offlineOnlyMode = false)
-                if (_cleanResult.value?.cleanedUrl == cleanedUrl) {
-                    _accessAssessment.value = liveResult
+                _isCheckingAccess.value = true
+                try {
+                    val liveResult = AccessRestrictionDetector.assessLive(cleanedUrl, offlineOnlyMode = false)
+                    if (_cleanResult.value?.cleanedUrl == cleanedUrl) {
+                        _accessAssessment.value = liveResult
+                    }
+                } finally {
+                    _isCheckingAccess.value = false
                 }
             }
+        } else {
+            _isCheckingAccess.value = false
         }
     }
 
@@ -431,6 +484,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             )
             if (_cleanResult.value?.cleanedUrl == cleanedUrl) {
                 _archiveLookupState.value = ArchiveLookupState.Completed(cleanedUrl, finalResults)
+                emitGlitchrSuccessIfEarned(
+                    GlitchrSuccessEvaluator.evaluateArchiveCompletion(
+                        candidates = finalResults,
+                        signalId = glitchrSuccessIdGen.incrementAndGet()
+                    )
+                )
             }
         }
     }
@@ -506,6 +565,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     sourceReports = outcome.sourceReports,
                     candidates = outcome.candidates,
                     webSearchLinks = webSearchLinks
+                )
+                emitGlitchrSuccessIfEarned(
+                    GlitchrSuccessEvaluator.evaluateGiftCompletion(
+                        publisherName = profile.displayName,
+                        candidates = outcome.candidates,
+                        signalId = glitchrSuccessIdGen.incrementAndGet()
+                    )
                 )
             }
         }
@@ -635,6 +701,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     candidates = outcome.candidates,
                     rejectedCandidates = outcome.rejectedCandidates,
                     webSearchLinks = outcome.webSearchLinks
+                )
+                emitGlitchrSuccessIfEarned(
+                    GlitchrSuccessEvaluator.evaluateReprintCompletion(
+                        candidates = outcome.candidates,
+                        signalId = glitchrSuccessIdGen.incrementAndGet()
+                    )
                 )
             }
         }
@@ -1130,6 +1202,16 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         prefs.setOfflineOnlyMode(enabled)
         if (_inputText.value.isNotEmpty()) {
             processInputText(_inputText.value, _isFromShareIntent.value)
+        }
+    }
+
+    fun setEnableGlitchrOverlay(enabled: Boolean) {
+        prefs.setEnableGlitchrOverlay(enabled)
+    }
+
+    private fun emitGlitchrSuccessIfEarned(signal: GlitchrSuccessSignal?) {
+        if (signal != null && enableGlitchrOverlay.value) {
+            _glitchrSuccessSignals.tryEmit(signal)
         }
     }
 }

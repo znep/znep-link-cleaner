@@ -1,9 +1,20 @@
 # Changelog — ZnepLinkCleaner (`com.znep.linkcleaner`)
 
 > **VIBE-CODED PROOF OF CONCEPT • MIT-0 LICENSE**
-> Every release of **ZnepLinkCleaner** ([https://linkcleaner.znep.com](https://linkcleaner.znep.com) | Public GitHub: **[https://github.com/znep/znep-link-cleaner](https://github.com/znep/znep-link-cleaner)** | License: **[MIT-0](LICENSE)** & **[Brand/AI Notice](NOTICE)**) is built iteratively via natural-language prompts. This changelog records every functional release (`v1.0.0` through `v40.0`), the exact user prompt that modified the application, and the resulting engineering changes.
+> Every release of **ZnepLinkCleaner** ([https://linkcleaner.znep.com](https://linkcleaner.znep.com) | Public GitHub: **[https://github.com/znep/znep-link-cleaner](https://github.com/znep/znep-link-cleaner)** | License: **[MIT-0](LICENSE)** & **[Brand/AI Notice](NOTICE)**) is built iteratively via natural-language prompts. This changelog records every functional release (`v1.0.0` through `v41.0`), the exact user prompt that modified the application, and the resulting engineering changes.
 
 ---
+
+## [v41.0] — Build 41 (December 22, 2026)
+### Holo-Prism 3D Breach Cyberpunk Glitchr Overlay: Telemetry-Encoded 3D Request Objects, Dripping Margin Trails, Grand 3D Torus Victories & Zero Steady-State Impact
+- **Triggering User Prompt**:
+  > *"I'd like an overlay on top of the UX that makes it more cyber punk glitchr style, with a toggle to disable it and clean architecture. It should animate when network operations are being done but not impact steady state. Be creative, consider shaking and shifting, dripping or sliding text trails, and creative rendering of each network request as motion. Successes should be grand. Present some mockups to pick from. / Show me animated versions and add an option includes more 3d effects. / I like Option 4: Holo-Prism 3D Breach, but include more technical details as part of the 3d objects to ensure they have meaning. Ensure the changes don't negatively impact the finished idle display."*
+- **Highlights**:
+  - Added the modular, toggleable **Holo-Prism 3D Breach** Cyberpunk Glitchr Overlay (`ui/glitchr/`) that ignites exclusively during live network operations (shortlink expansion, Amazon product-name lookups, paywall/access probes, archive lookups, gift-link discovery, and syndicated reprint searches) and completely tears down its `withFrameNanos` clock, 3D viewport transforms, and Canvas layer at steady state for guaranteed zero idle impact.
+  - Encoded real technical HTTP telemetry into every flying 3D wireframe object via a central non-blocking `NetworkTraceRecorder.liveEvents` stream: 3D geometry maps to operation category (Octahedron = Expand/WebView/Amazon, Cube = Archive, Diamond Prism = Gift, Tetrahedron = Reprint, Hex Scanner = Access), neon palette maps to HTTP status/outcome, 3D scale + nested inner core map to payload bytes (`>= 8 KB`), spin speed & pulsing amber rings map to real latency (`>= 800ms`), `3xx` redirects project forked laser vectors, and each moving object carries a crisp 2-line monospace HUD readout (`METHOD STATUS · HOST` / `LATENCY · BYTES` or `→ REDIRECT TARGET`).
+  - Added a receding 3D synthwave perspective depth grid, perspective-scaled dripping vertical margin trails displaying real stripped tracker keys, hosts, MIME types, and HTTP codes, plus bounded spring-damped 3D parallax card tilt and micro-seismic shake impulses that decay to exact `0f` identity on idle.
+  - Built a truthful **Grand 3D Success Finale** featuring an expanding, depth-shaded rotating 3D wireframe neon torus shockwave, radially tumbling 3D neon voxel shards scaled to win metrics, and a multi-layer extruded 3D holographic victory banner—strictly gated to verified network wins (never firing on unchanged or failed operations).
+  - Added a persistent disable toggle (`enableGlitchrOverlay`, default `true`) accessible both as a `48dp` **`3D:ON` / `3D:OFF`** quick-toggle pill in the Top App Bar and as a switch in **Protection** settings.
 
 ## [v40.0] — Build 40 (December 22, 2026)
 ### Interactive Filtered Syndication Candidates: Tap-to-Open Cards, Copy Link Action, Persistent Dialog & Highest-Match Sorting
